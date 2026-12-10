@@ -51,7 +51,7 @@ export interface TasbeehType {
   id: string;
   user_id: string | null;
   name: string;
-  arabic: string;
+  arabic: string | null;
   transliteration: string | null;
   translation: string | null;
   default_target: number;

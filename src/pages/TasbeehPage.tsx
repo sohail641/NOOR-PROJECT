@@ -127,7 +127,7 @@ export function TasbeehPage() {
       .from('tasbeeh_types')
       .insert({
         name: customName.trim(),
-        arabic: customArabic.trim() || customName.trim(),
+        arabic: customArabic.trim() || null,
         default_target: 33,
         is_system: false,
         sort_order: 99,
@@ -182,10 +182,10 @@ export function TasbeehPage() {
       {selected && (
         <div className="mb-8 flex flex-col items-center">
           <p className="mb-2 text-center text-xl font-bold text-noor-ink-primary">{selected.name}</p>
-          {selected.arabic && selected.arabic !== selected.name && (
+          {selected.arabic?.trim() && selected.arabic.trim() !== selected.name && (
             <p className="mb-6 text-center text-3xl font-arabic leading-relaxed text-noor-gold-light">{selected.arabic}</p>
           )}
-          {selected.translation && (
+          {selected.translation?.trim() && (
             <p className="mb-6 text-center text-sm italic text-noor-ink-secondary">{selected.translation}</p>
           )}
 
