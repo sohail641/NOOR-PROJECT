@@ -18,3 +18,22 @@
    - Removed unused `date-fns`; retained `@tanstack/react-query` for future data-fetching consolidation.
    - Replaced `eslint-plugin-react-hooks@5.1.0-rc.0` with `^5.2.0` (latest stable 5.x compatible with ESLint 9 without v7 React Compiler rules breaking existing effects).
    - Kept `TasbeehPage` two-step session/daily-total save design until Milestone M3, adding explicit error surfacing for `tasbeeh_daily_totals` writes.
+
+
+## M2: Schema Review & Corrective Migrations (`chore/m2c-schema-fixes`)
+
+1. **Migration Filename Normalization:**
+   - Renamed `20261207104550_20261207000000_initial_schema.sql.sql` to `20261207104550_initial_schema.sql`, preserving the leading `20261207104550` version tracked by `supabase_migrations.schema_migrations`.
+
+2. **Shared-Table RLS & Ownership Integrity (`20261210000000_fix_shared_tables_rls_and_ownership.sql`):**
+   - Tightened `SELECT` policies on `tasbeeh_types`, `durood_types`, and `islamic_content` from `USING (true)` to `USING (user_id IS NULL OR auth.uid() = user_id)` so custom user rows are never readable by other authenticated users.
+   - Revoked `INSERT`, `UPDATE`, and `DELETE` on `islamic_content` from `authenticated` (system-managed read-only table).
+   - Added `CHECK ((is_system = true AND user_id IS NULL) OR (is_system = false AND user_id IS NOT NULL))` on `tasbeeh_types` and `durood_types` to prevent users from spoofing `is_system = true`, plus partial unique indexes `WHERE user_id IS NULL` to prevent duplicate system rows.
+
+3. **Indexes & Constraints (`20261210000100_add_missing_indexes.sql`, `20261210000200_add_missing_check_constraints.sql`):**
+   - Added missing `user_id`/date indexes (`qaza_adjustments`, `qaza_completions`, `habits`, `habit_logs`, `islamic_content`) and dropped the redundant `idx_user_durood_favourites_user` index.
+   - Added `CHECK` constraints for coordinates, non-negative/positive counts and targets, non-zero adjustments with non-empty reasons, and `finished_at >= started_at`.
+
+4. **System Seed Data (`20261210000300_tasbeeh_arabic_optional_and_seed.sql`):**
+   - Altered `tasbeeh_types.arabic` to nullable (`DROP NOT NULL`) and updated `TasbeehType.arabic` to `string | null` (with safe empty/null rendering in `TasbeehPage.tsx`).
+   - Seeded the 5 core system `tasbeeh_types` (`SubhanAllah`, `Alhamdulillah`, `Allahu Akbar`, `Astaghfirullah`, `La ilaha illallah`) with `user_id = NULL`, `is_system = true`, `default_target`, and `sort_order` only (leaving `arabic`, `transliteration`, and `translation` `NULL`). `durood_types` and `islamic_content` are intentionally left unseeded pending verified text.

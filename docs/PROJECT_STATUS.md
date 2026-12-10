@@ -1,8 +1,8 @@
 # NOOR — Project Status
 
-**Current Branch:** `chore/m1-stabilize`  
-**Latest Milestone:** Milestone M1 — Safety and Cleanup (Code-only, complete)  
-**Working Directory:** `D:\temp\noor_project-v1`
+**Current Branch:** `chore/m2c-schema-fixes`  
+**Latest Milestone:** Milestone M2c — Schema Fixes (Prepared on branch; not applied to DB)  
+**Working Directory:** `D:\projects\noor`
 
 ## Completed in Milestone M1
 
@@ -17,5 +17,6 @@
 
 ## Database Status
 
-- No migrations were modified or executed (`supabase/migrations/` untouched).
-- Pending Bolt Database migrations from NOOR-003 remain unapplied (`20261209170000_qaza_completions_count_idempotency.sql`, `20261209170500_user_durood_favourites.sql`).
+- Renamed `20261207104550_20261207000000_initial_schema.sql.sql` to `20261207104550_initial_schema.sql`.
+- Prepared corrective migrations (`20261210000000_fix_shared_tables_rls_and_ownership.sql`, `20261210000100_add_missing_indexes.sql`, `20261210000200_add_missing_check_constraints.sql`, `20261210000300_tasbeeh_arabic_optional_and_seed.sql`) and verification queries (`supabase/tests/rls_checks.sql`) on `chore/m2c-schema-fixes`.
+- **Not applied** to any database yet.
