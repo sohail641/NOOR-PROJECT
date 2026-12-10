@@ -5,7 +5,8 @@ import { Download, LogOut, MapPin, Calculator } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { toLocalDateStr } from '@/lib/date';
-import { Button, Card, PageHeader, SectionTitle, Input } from '@/components/ui';
+import { buildBackupPayload, type NoorBackupPayload } from '@/lib/backup';
+import { Button, Card, PageHeader, SectionTitle, Input, Badge } from '@/components/ui';
 
 interface SettingsState {
   latitude: string;
@@ -24,6 +25,7 @@ export function SettingsPage() {
     asr_madhab: 'standard',
   });
   const [exporting, setExporting] = useState(false);
+  const [lastBackup, setLastBackup] = useState<NoorBackupPayload['metadata'] | null>(null);
 
   useEffect(() => {
     if (!session) return;
@@ -58,28 +60,15 @@ export function SettingsPage() {
   async function exportData() {
     setExporting(true);
     try {
-      const [occ, qazaC, tasbeeh, durood, tahajjud, habits, habitLogs, surahHistory] = await Promise.all([
-        supabase.from('prayer_occurrences').select('*'),
-        supabase.from('qaza_completions').select('*'),
-        supabase.from('tasbeeh_daily_totals').select('*'),
-        supabase.from('durood_daily_totals').select('*'),
-        supabase.from('tahajjud_records').select('*'),
-        supabase.from('habits').select('*'),
-        supabase.from('habit_logs').select('*'),
-        supabase.from('surah_reading_history').select('*'),
-      ]);
+      const backup = await buildBackupPayload(async (table, from, to) => {
+        const { data, error } = await supabase.from(table).select('*').range(from, to);
+        return {
+          data: data ?? null,
+          error: error ? { message: error.message } : null,
+        };
+      });
 
-      const backup = {
-        exported_at: new Date().toISOString(),
-        prayer_occurrences: occ.data ?? [],
-        qaza_completions: qazaC.data ?? [],
-        tasbeeh_daily_totals: tasbeeh.data ?? [],
-        durood_daily_totals: durood.data ?? [],
-        tahajjud_records: tahajjud.data ?? [],
-        habits: habits.data ?? [],
-        habit_logs: habitLogs.data ?? [],
-        surah_reading_history: surahHistory.data ?? [],
-      };
+      setLastBackup(backup.metadata);
 
       const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -88,7 +77,12 @@ export function SettingsPage() {
       a.download = `noor-backup-${toLocalDateStr(new Date())}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success('Backup downloaded');
+
+      if (backup.metadata.skipped_tables.length > 0) {
+        toast.warning(`Backup downloaded (${backup.metadata.skipped_tables.length} table(s) skipped)`);
+      } else {
+        toast.success('Backup downloaded');
+      }
     } finally {
       setExporting(false);
     }
@@ -145,12 +139,44 @@ export function SettingsPage() {
       <SectionTitle>Your data</SectionTitle>
       <Card className="mb-8">
         <p className="mb-4 text-sm text-noor-ink-secondary">
-          Download everything NOOR holds — prayer records, Qaza completions, Tasbeeh, Durood,
-          Tahajjud, habits and Surah history — as a single JSON file you keep.
+          Download everything NOOR holds — prayer settings and records, Qaza estimates, completions
+          and adjustments, Tasbeeh, Durood, Tahajjud, habits, Surah history and favourites — as a
+          single JSON file you keep.
         </p>
         <Button variant="outline" onClick={exportData} disabled={exporting}>
           <Download className="h-4 w-4" /> {exporting ? 'Preparing…' : 'Export my data'}
         </Button>
+
+        {lastBackup && (
+          <div className="mt-5 space-y-3 border-t border-noor-border/70 pt-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-noor-ink-secondary">
+              Export summary ({Object.values(lastBackup.row_counts).reduce((a, b) => a + b, 0)} total rows)
+            </p>
+            <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+              {Object.entries(lastBackup.row_counts).map(([table, count]) => {
+                const err = lastBackup.errors[table];
+                return (
+                  <div key={table} className="flex items-center justify-between rounded-lg border border-noor-border/60 bg-noor-background px-2.5 py-1.5">
+                    <span className="truncate text-noor-ink-secondary" title={table}>{table}</span>
+                    <Badge tone={err ? 'warning' : 'neutral'}>{err ? 'skipped' : count}</Badge>
+                  </div>
+                );
+              })}
+            </div>
+            {lastBackup.skipped_tables.length > 0 && (
+              <div className="rounded-xl border border-noor-warning/30 bg-noor-warning/10 p-3 text-xs text-noor-warning">
+                <p className="font-semibold">Skipped tables:</p>
+                <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                  {lastBackup.skipped_tables.map((t) => (
+                    <li key={t}>
+                      <span className="font-mono">{t}</span>: {lastBackup.errors[t]}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
       </Card>
 
       <SectionTitle>Account</SectionTitle>
