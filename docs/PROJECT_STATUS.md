@@ -1,36 +1,21 @@
 # NOOR — Project Status
 
-**Current Milestone:** NOOR-003 — Milestone 1: Controlled Stabilisation (Complete, pending review)  
-**Working Directory:** `D:\temp\noor_project-v1`  
-**Git Status:** Not a git repository.
+**Current Branch:** `chore/m1-stabilize`  
+**Latest Milestone:** Milestone M1 — Safety and Cleanup (Code-only, complete)  
+**Working Directory:** `D:\temp\noor_project-v1`
 
-## Completed in Milestone 1 (`NOOR-003`)
+## Completed in Milestone M1
 
-- **Dependencies & Testing:**
-  - Ran `npm ci` against `package-lock.json`.
-  - Installed `adhan` (runtime) and `vitest` (devDependency); added `"test": "vitest run"` to `package.json`.
-- **Qaza Data Integrity (Option C):**
-  - Created local migration `supabase/migrations/20261209170000_qaza_completions_count_idempotency.sql` (not applied).
-  - Updated `src/lib/qaza.ts`, `src/lib/types.ts`, `src/pages/QazaPage.tsx`, `src/pages/DashboardPage.tsx`, and `src/pages/AnalyticsPage.tsx` to use batch `count` event rows, `SUM(count)`, `idempotency_key`, `estimateQaza()` (with Ramadan exclusion), `outstandingPerPrayer()`, and `qaza_adjustments` UI.
-- **Prayer Calculation Replacement (`adhan`):**
-  - Replaced custom trigonometry in `src/lib/prayer.ts` with `adhan` (`MuslimWorldLeague`, `Egyptian`, `UmmAlQura`, `NorthAmerica`/ISNA, `Karachi`, `Singapore`; `Madhab.Shafi` / `Madhab.Hanafi`; `SunnahTimes`).
-  - Added `src/lib/usePrayerSettings.ts` to load `prayer_settings` (with documented defaults and device timezone fallback) in `DashboardPage.tsx`, `TahajjudPage.tsx`, and all date-aware pages.
-  - Updated `TahajjudPage.tsx` to use `computeTahajjudWindow()` (handling after-midnight, before-Fajr).
-- **Local Date Handling:**
-  - Created `src/lib/date.ts` (`toLocalDateStr`, `parseLocalDate`, `shiftLocalDate`, `monthDateRange`).
-  - Replaced all 9 `new Date().toISOString().slice(0, 10)` local-date usages and fixed `PrayerCalendarPage.tsx` month-end bounds for Feb/Apr/Jun/Sep/Nov.
-- **Durood Favourites:**
-  - Created local migration `supabase/migrations/20261209170500_user_durood_favourites.sql` (not applied).
-  - Created `src/lib/durood.ts` and updated `src/pages/DuroodPage.tsx` to manage per-user favourites via `user_durood_favourites`.
+1. **Git Baseline & Branching:** Initialized git baseline on `main` and completed all M1 work in logical commits on `chore/m1-stabilize`.
+2. **Dependencies & Audit:** Ran `npm audit fix` (reduced vulnerabilities from 14 to 12; remaining 12 are dev-only tooling), removed unused `date-fns`, kept `@tanstack/react-query`, and updated `eslint-plugin-react-hooks` to `^5.2.0`.
+3. **HTML Metadata (`index.html`):** Removed `bolt.new` OpenGraph/Twitter image URLs; set `<title>NOOR</title>`, description, `theme-color: #080808`, and `/favicon.svg`.
+4. **Auth Hardening:** Added `VITE_ALLOW_SIGNUP` (default `false`, documented in `.env.example`), non-enumerating "Forgot password?" request flow, and `/reset-password` route enforcing a 12-character minimum password.
+5. **Complete Paginated Backup (`src/lib/backup.ts`, `SettingsPage.tsx`):** Exports all 19 user-accessible tables in 1000-row `.range()` pages with `1.0` metadata, graceful skipping of unmigrated tables, per-table count summary, and 3 Vitest tests.
+6. **Performance (`src/App.tsx`):** Converted all 13 page routes to `React.lazy` + `Suspense` with themed `LoadingState`.
+7. **Error Handling (`ErrorBoundary.tsx`, `TasbeehPage.tsx`):** Added top-level `ErrorBoundary` and surfaced `tasbeeh_daily_totals` write errors.
+8. **Docs:** Added `.env.example`, `docs/DECISIONS.md`, and updated `docs/PROJECT_STATUS.md`.
 
-## Verification Results
+## Database Status
 
-- `npm test` (`vitest run`): **4 test files passed, 18 tests passed** (`date.test.ts`, `durood.test.ts`, `prayer.test.ts`, `qaza.test.ts`).
-- `npm run typecheck`: **Passed (0 errors)**.
-- `npm run lint`: **Passed (0 errors, 0 warnings)**.
-- `npm run build`: **Passed** (`dist/` built in 6.58s).
-
-## Database Operations NOT Performed
-
-- No migrations were applied to any remote or local database (`supabase db push`, `supabase migration up`, SQL execution, and seeding were **not** run).
-- Local schema validation against a disposable Supabase/PostgreSQL test instance is pending Chief Architect approval.
+- No migrations were modified or executed (`supabase/migrations/` untouched).
+- Pending Bolt Database migrations from NOOR-003 remain unapplied (`20261209170000_qaza_completions_count_idempotency.sql`, `20261209170500_user_durood_favourites.sql`).
