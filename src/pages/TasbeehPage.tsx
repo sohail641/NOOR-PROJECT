@@ -76,20 +76,28 @@ export function TasbeehPage() {
       target,
       finished_at: new Date().toISOString(),
     });
+    if (sessError) {
+      toast.error('Could not save session');
+      return;
+    }
+
+    let totalError: { message: string } | null = null;
     if (existing) {
-      await supabase
+      const { error } = await supabase
         .from('tasbeeh_daily_totals')
         .update({ total: existing.total + count, updated_at: new Date().toISOString() })
         .eq('id', existing.id);
+      totalError = error;
     } else {
-      await supabase.from('tasbeeh_daily_totals').insert({
+      const { error } = await supabase.from('tasbeeh_daily_totals').insert({
         type_id: selected.id,
         total_date: today,
         total: count,
       });
+      totalError = error;
     }
-    if (sessError) {
-      toast.error('Could not save session');
+    if (totalError) {
+      toast.error(`Session saved, but could not update daily total: ${totalError.message}`);
       return;
     }
     setHistory((prev) => {
