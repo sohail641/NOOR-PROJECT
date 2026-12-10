@@ -1,0 +1,271 @@
+import { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { RotateCcw, Undo2, Plus } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/lib/auth';
+import { toLocalDateStr } from '@/lib/date';
+import { usePrayerSettings } from '@/lib/usePrayerSettings';
+import type { TasbeehType, TasbeehDailyTotal } from '@/lib/types';
+import { Button, Card, PageHeader, ProgressRing, Modal, Input, SectionTitle, EmptyState } from '@/components/ui';
+
+const TARGETS = [33, 100, 500];
+
+export function TasbeehPage() {
+  const { session } = useAuth();
+  const { settings } = usePrayerSettings();
+  const [types, setTypes] = useState<TasbeehType[]>([]);
+  const [selected, setSelected] = useState<TasbeehType | null>(null);
+  const [count, setCount] = useState(0);
+  const [target, setTarget] = useState(33);
+  const [history, setHistory] = useState<TasbeehDailyTotal[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showCustom, setShowCustom] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customArabic, setCustomArabic] = useState('');
+  const [pastSessions, setPastSessions] = useState<{ id: string; count: number; started_at: string; type_id: string }[]>([]);
+
+  useEffect(() => {
+    if (!session) return;
+    (async () => {
+      const [typesRes, totalsRes, sessionsRes] = await Promise.all([
+        supabase.from('tasbeeh_types').select('*').order('sort_order'),
+        supabase.from('tasbeeh_daily_totals').select('*').order('total_date', { ascending: false }).limit(60),
+        supabase.from('tasbeeh_sessions').select('*').order('started_at', { ascending: false }).limit(20),
+      ]);
+      if (typesRes.data) {
+        setTypes(typesRes.data);
+        setSelected(typesRes.data[0] ?? null);
+      }
+      if (totalsRes.data) setHistory(totalsRes.data);
+      if (sessionsRes.data) setPastSessions(sessionsRes.data);
+      setLoading(false);
+    })();
+  }, [session]);
+
+  const today = toLocalDateStr(new Date(), settings.timezone);
+
+  const dailyTotal = useMemo(() => {
+    if (!selected) return 0;
+    return history.find((h) => h.type_id === selected.id && h.total_date === today)?.total ?? 0;
+  }, [history, selected, today]);
+
+  const lifetimeTotal = useMemo(
+    () => (selected ? history.filter((h) => h.type_id === selected.id).reduce((s, h) => s + h.total, 0) : 0),
+    [history, selected],
+  );
+
+  function tap() {
+    if (!selected) return;
+    navigator.vibrate?.(15);
+    const next = count + 1;
+    setCount(next);
+    if (next === target) toast.success(`Target of ${target} reached — Alhamdulillah`);
+  }
+
+  function undo() {
+    setCount((c) => Math.max(0, c - 1));
+  }
+
+  async function saveSession() {
+    if (!selected || count === 0) return;
+    const existing = history.find((h) => h.type_id === selected.id && h.total_date === today);
+
+    const { error: sessError } = await supabase.from('tasbeeh_sessions').insert({
+      type_id: selected.id,
+      count,
+      target,
+      finished_at: new Date().toISOString(),
+    });
+    if (existing) {
+      await supabase
+        .from('tasbeeh_daily_totals')
+        .update({ total: existing.total + count, updated_at: new Date().toISOString() })
+        .eq('id', existing.id);
+    } else {
+      await supabase.from('tasbeeh_daily_totals').insert({
+        type_id: selected.id,
+        total_date: today,
+        total: count,
+      });
+    }
+    if (sessError) {
+      toast.error('Could not save session');
+      return;
+    }
+    setHistory((prev) => {
+      const others = prev.filter((h) => !(h.type_id === selected.id && h.total_date === today));
+      const updated: TasbeehDailyTotal = {
+        id: existing?.id ?? `local-${selected.id}-${today}`,
+        total_date: today,
+        type_id: selected.id,
+        total: (existing?.total ?? 0) + count,
+      };
+      return [updated, ...others];
+    });
+    toast.success(`Session saved: ${count}× ${selected.name}`);
+    setCount(0);
+  }
+
+  function reset() {
+    if (count > 0) {
+      toast('Counter reset without saving', { description: 'Tap "Save session" to keep your count.' });
+    }
+    setCount(0);
+  }
+
+  async function addCustomZikr() {
+    if (!customName.trim()) return;
+    const { data, error } = await supabase
+      .from('tasbeeh_types')
+      .insert({
+        name: customName.trim(),
+        arabic: customArabic.trim() || customName.trim(),
+        default_target: 33,
+        is_system: false,
+        sort_order: 99,
+      })
+      .select()
+      .single();
+    if (error || !data) {
+      toast.error('Could not create zikr');
+      return;
+    }
+    setTypes((prev) => [...prev, data]);
+    setSelected(data);
+    setShowCustom(false);
+    setCustomName('');
+    setCustomArabic('');
+    toast.success('Custom zikr added');
+  }
+
+  if (loading) return null;
+
+  return (
+    <div>
+      <PageHeader title="Digital Tasbeeh" subtitle="Tap the circle. Every remembrance is recorded." />
+
+      {/* Zikr selector */}
+      <div className="mb-8 flex gap-2 overflow-x-auto pb-2 no-scrollbar">
+        {types.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => {
+              setSelected(t);
+              setTarget(t.default_target);
+              setCount(0);
+            }}
+            className={`shrink-0 rounded-xl border px-4 py-2 text-sm font-medium transition-all ${
+              selected?.id === t.id
+                ? 'border-noor-gold/60 bg-noor-gold/10 text-noor-gold-light'
+                : 'border-noor-border bg-noor-card text-noor-ink-secondary hover:border-noor-gold/30'
+            }`}
+          >
+            {t.name}
+          </button>
+        ))}
+        <button
+          onClick={() => setShowCustom(true)}
+          className="flex shrink-0 items-center gap-1.5 rounded-xl border border-dashed border-noor-border px-4 py-2 text-sm text-noor-ink-secondary transition-colors hover:border-noor-gold/40 hover:text-noor-gold-light"
+        >
+          <Plus className="h-4 w-4" /> Custom
+        </button>
+      </div>
+
+      {selected && (
+        <div className="mb-8 flex flex-col items-center">
+          <p className="mb-2 text-center text-xl font-bold text-noor-ink-primary">{selected.name}</p>
+          {selected.arabic && selected.arabic !== selected.name && (
+            <p className="mb-6 text-center text-3xl font-arabic leading-relaxed text-noor-gold-light">{selected.arabic}</p>
+          )}
+          {selected.translation && (
+            <p className="mb-6 text-center text-sm italic text-noor-ink-secondary">{selected.translation}</p>
+          )}
+
+          <button onClick={tap} className="group transition-transform active:scale-95" aria-label="Count">
+            <ProgressRing
+              progress={target > 0 ? count / target : 0}
+              size={240}
+              stroke={10}
+              label={
+                <div className="flex flex-col items-center">
+                  <span className="text-6xl font-extrabold text-noor-ink-primary group-hover:text-noor-gold-light">
+                    {count}
+                  </span>
+                  <span className="mt-1 text-xs text-noor-ink-secondary">of {target}</span>
+                </div>
+              }
+            />
+          </button>
+
+          <div className="mt-6 flex gap-2">
+            {TARGETS.map((t) => (
+              <button
+                key={t}
+                onClick={() => setTarget(t)}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  target === t
+                    ? 'border-noor-gold/60 bg-noor-gold/10 text-noor-gold-light'
+                    : 'border-noor-border text-noor-ink-secondary hover:border-noor-gold/40'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-6 flex items-center gap-3">
+            <Button variant="ghost" size="sm" onClick={undo}>
+              <Undo2 className="h-4 w-4" /> Undo
+            </Button>
+            <Button onClick={saveSession} disabled={count === 0}>Save session</Button>
+            <Button variant="ghost" size="sm" onClick={reset}>
+              <RotateCcw className="h-4 w-4" /> Reset
+            </Button>
+          </div>
+
+          <div className="mt-8 grid w-full max-w-md grid-cols-2 gap-4">
+            <Card className="text-center">
+              <p className="text-2xl font-bold text-noor-gold-light">{dailyTotal.toLocaleString()}</p>
+              <p className="text-xs text-noor-ink-secondary">Today</p>
+            </Card>
+            <Card className="text-center">
+              <p className="text-2xl font-bold text-noor-ink-primary">{lifetimeTotal.toLocaleString()}</p>
+              <p className="text-xs text-noor-ink-secondary">All time</p>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {/* Recent sessions */}
+      <SectionTitle>Recent sessions</SectionTitle>
+      {pastSessions.length === 0 ? (
+        <EmptyState title="No sessions yet" subtitle="Your saved counting sessions will appear here." />
+      ) : (
+        <div className="space-y-2">
+          {pastSessions.map((s) => {
+            const t = types.find((x) => x.id === s.type_id);
+            return (
+              <Card key={s.id} className="flex items-center justify-between py-3">
+                <span className="text-sm text-noor-ink-primary">{t?.name ?? 'Zikr'}</span>
+                <div className="flex items-center gap-3 text-sm">
+                  <span className="font-bold text-noor-gold-light">{s.count}×</span>
+                  <span className="text-xs text-noor-ink-secondary">
+                    {new Date(s.started_at).toLocaleDateString('en', { day: 'numeric', month: 'short' })}
+                  </span>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Modal open={showCustom} onClose={() => setShowCustom(false)} title="Add custom zikr">
+        <div className="space-y-4">
+          <Input label="Name" value={customName} onChange={setCustomName} placeholder="e.g. Subhanallahi wa bihamdihi" />
+          <Input label="Arabic (optional)" value={customArabic} onChange={setCustomArabic} placeholder="سُبْحَانَ اللّٰهِ وَبِحَمْدِهِ" />
+          <Button fullWidth onClick={addCustomZikr} disabled={!customName.trim()}>Add zikr</Button>
+        </div>
+      </Modal>
+    </div>
+  );
+}

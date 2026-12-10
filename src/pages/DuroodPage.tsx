@@ -1,0 +1,264 @@
+import { useEffect, useMemo, useState } from 'react';
+import { toast } from 'sonner';
+import { Heart, Undo2, Plus } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/lib/auth';
+import { toLocalDateStr } from '@/lib/date';
+import { usePrayerSettings } from '@/lib/usePrayerSettings';
+import type { DuroodType, DuroodDailyTotal } from '@/lib/types';
+import { Button, Card, PageHeader, ProgressRing, Modal, Input, Badge } from '@/components/ui';
+
+export function DuroodPage() {
+  const { session } = useAuth();
+  const { settings } = usePrayerSettings();
+  const [types, setTypes] = useState<DuroodType[]>([]);
+  const [favourites, setFavourites] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<DuroodType | null>(null);
+  const [count, setCount] = useState(0);
+  const [totals, setTotals] = useState<DuroodDailyTotal[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showCustom, setShowCustom] = useState(false);
+  const [form, setForm] = useState({ name: '', arabic: '', goal: '100' });
+
+  useEffect(() => {
+    if (!session) return;
+    (async () => {
+      const [typesRes, totalsRes, favRes] = await Promise.all([
+        supabase.from('durood_types').select('*').order('sort_order'),
+        supabase.from('durood_daily_totals').select('*').order('total_date', { ascending: false }).limit(60),
+        supabase.from('user_durood_favourites').select('durood_type_id'),
+      ]);
+      if (typesRes.data) {
+        setTypes(typesRes.data);
+        setSelected(typesRes.data[0] ?? null);
+      }
+      if (totalsRes.data) setTotals(totalsRes.data);
+      if (favRes.data) {
+        setFavourites(new Set(favRes.data.map((f) => f.durood_type_id)));
+      }
+      setLoading(false);
+    })();
+  }, [session]);
+
+  const today = toLocalDateStr(new Date(), settings.timezone);
+
+  const dailyTotal = useMemo(() => {
+    if (!selected) return 0;
+    return totals.find((h) => h.type_id === selected.id && h.total_date === today)?.total ?? 0;
+  }, [totals, selected, today]);
+
+  const lifetimeTotal = useMemo(
+    () => (selected ? totals.filter((h) => h.type_id === selected.id).reduce((s, h) => s + h.total, 0) : 0),
+    [totals, selected],
+  );
+
+  function tap() {
+    if (!selected) return;
+    navigator.vibrate?.(15);
+    const next = count + 1;
+    setCount(next);
+    if ((dailyTotal + next) % selected.daily_goal === 0) {
+      toast.success(`Daily goal of ${selected.daily_goal} reached`);
+    }
+  }
+
+  async function saveSession() {
+    if (!selected || count === 0) return;
+    const existing = totals.find((h) => h.type_id === selected.id && h.total_date === today);
+    const { error } = await supabase.from('durood_sessions').insert({
+      type_id: selected.id,
+      count,
+      finished_at: new Date().toISOString(),
+    });
+    if (error) {
+      toast.error('Could not save session');
+      return;
+    }
+    if (existing) {
+      await supabase
+        .from('durood_daily_totals')
+        .update({ total: existing.total + count, updated_at: new Date().toISOString() })
+        .eq('id', existing.id);
+    } else {
+      await supabase.from('durood_daily_totals').insert({
+        type_id: selected.id,
+        total_date: today,
+        total: count,
+      });
+    }
+    setTotals((prev) => {
+      const others = prev.filter((h) => !(h.type_id === selected.id && h.total_date === today));
+      const updated: DuroodDailyTotal = {
+        id: existing?.id ?? `local-${selected.id}-${today}`,
+        total_date: today,
+        type_id: selected.id,
+        total: (existing?.total ?? 0) + count,
+      };
+      return [updated, ...others];
+    });
+    toast.success(`Session saved: ${count}× ${selected.name}`);
+    setCount(0);
+  }
+
+  async function toggleFavourite(t: DuroodType) {
+    const isFav = favourites.has(t.id);
+    if (isFav) {
+      const { error } = await supabase
+        .from('user_durood_favourites')
+        .delete()
+        .eq('durood_type_id', t.id);
+      if (error) {
+        toast.error('Could not update');
+        return;
+      }
+      setFavourites((prev) => {
+        const next = new Set(prev);
+        next.delete(t.id);
+        return next;
+      });
+    } else {
+      const { error } = await supabase
+        .from('user_durood_favourites')
+        .insert({ durood_type_id: t.id });
+      if (error) {
+        toast.error('Could not update');
+        return;
+      }
+      setFavourites((prev) => new Set(prev).add(t.id));
+    }
+  }
+
+  async function addCustom() {
+    if (!form.name.trim()) return;
+    const { data, error } = await supabase
+      .from('durood_types')
+      .insert({
+        name: form.name.trim(),
+        arabic: form.arabic.trim() || form.name.trim(),
+        daily_goal: Number(form.goal) || 100,
+        is_system: false,
+        sort_order: 99,
+      })
+      .select()
+      .single();
+    if (error || !data) {
+      toast.error('Could not create Durood');
+      return;
+    }
+    setTypes((prev) => [...prev, data]);
+    setShowCustom(false);
+    setForm({ name: '', arabic: '', goal: '100' });
+    toast.success('Durood added');
+  }
+
+  if (loading) return null;
+
+  return (
+    <div>
+      <PageHeader
+        title="Durood"
+        subtitle="Send blessings upon the Prophet ﷺ"
+        action={<Button variant="outline" size="sm" onClick={() => setShowCustom(true)}><Plus className="h-4 w-4" /> Add</Button>}
+      />
+
+      <div className="mb-8 grid gap-3 sm:grid-cols-2">
+        {types.map((t) => {
+          const tToday = totals.find((h) => h.type_id === t.id && h.total_date === today)?.total ?? 0;
+          return (
+            <Card
+              key={t.id}
+              onClick={() => {
+                setSelected(t);
+                setCount(0);
+              }}
+              className={selected?.id === t.id ? 'border-noor-gold/60' : ''}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold text-noor-ink-primary">{t.name}</p>
+                  <p className="mt-1 truncate text-xs text-noor-ink-secondary">
+                    {tToday} today · goal {t.daily_goal}
+                  </p>
+                </div>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleFavourite(t);
+                  }}
+                  className={favourites.has(t.id) ? 'text-noor-gold' : 'text-noor-ink-secondary/40 hover:text-noor-gold/60'}
+                  aria-label="Favourite"
+                >
+                  <Heart className={`h-4 w-4 ${favourites.has(t.id) ? 'fill-noor-gold' : ''}`} />
+                </button>
+              </div>
+              {t.arabic && t.arabic !== t.name && (
+                <p className="mt-2 truncate text-right font-arabic text-base text-noor-gold-light/80" dir="rtl">
+                  {t.arabic}
+                </p>
+              )}
+              {tToday >= t.daily_goal && (
+                <div className="mt-2">
+                  <Badge tone="success">Goal reached</Badge>
+                </div>
+              )}
+            </Card>
+          );
+        })}
+      </div>
+
+      {selected && (
+        <div className="mb-8 flex flex-col items-center rounded-2xl border border-noor-border bg-noor-card p-6">
+          <p className="mb-1 text-lg font-bold text-noor-ink-primary">{selected.name}</p>
+          {selected.arabic && selected.arabic !== selected.name && (
+            <p className="mt-3 text-center font-arabic text-xl leading-loose text-noor-gold-light" dir="rtl">
+              {selected.arabic}
+            </p>
+          )}
+          {selected.transliteration && (
+            <p className="mt-3 text-center text-sm italic text-noor-ink-secondary">{selected.transliteration}</p>
+          )}
+          {selected.translation && (
+            <p className="mt-2 text-center text-sm text-noor-ink-secondary">{selected.translation}</p>
+          )}
+
+          <button onClick={tap} className="mt-6 transition-transform active:scale-95" aria-label="Count">
+            <ProgressRing
+              progress={(dailyTotal + count) / selected.daily_goal}
+              size={200}
+              stroke={10}
+              label={
+                <div className="flex flex-col items-center">
+                  <span className="text-5xl font-extrabold text-noor-ink-primary">{count}</span>
+                  <span className="mt-1 text-xs text-noor-ink-secondary">
+                    {dailyTotal} / {selected.daily_goal} today
+                  </span>
+                </div>
+              }
+            />
+          </button>
+
+          <div className="mt-6 flex gap-3">
+            <Button variant="ghost" size="sm" onClick={() => setCount((c) => Math.max(0, c - 1))}>
+              <Undo2 className="h-4 w-4" /> Undo
+            </Button>
+            <Button onClick={saveSession} disabled={count === 0}>Save session</Button>
+            <Button variant="ghost" size="sm" onClick={() => setCount(0)}>Reset</Button>
+          </div>
+
+          <p className="mt-4 text-xs text-noor-ink-secondary">
+            Lifetime: {lifetimeTotal.toLocaleString()} Durood
+          </p>
+        </div>
+      )}
+
+      <Modal open={showCustom} onClose={() => setShowCustom(false)} title="Add custom Durood">
+        <div className="space-y-4">
+          <Input label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} placeholder="e.g. Durood Tunajjina" />
+          <Input label="Arabic text (optional)" value={form.arabic} onChange={(v) => setForm({ ...form, arabic: v })} />
+          <Input label="Daily goal" type="number" min={1} value={form.goal} onChange={(v) => setForm({ ...form, goal: v })} />
+          <Button fullWidth onClick={addCustom} disabled={!form.name.trim()}>Add Durood</Button>
+        </div>
+      </Modal>
+    </div>
+  );
+}
