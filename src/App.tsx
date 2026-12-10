@@ -4,6 +4,7 @@ import { Toaster } from 'sonner';
 import { useAuth } from '@/lib/auth';
 import { AppLayout } from '@/components/AppLayout';
 import { AuthScreen } from '@/pages/AuthScreen';
+import { ResetPasswordPage } from '@/pages/ResetPasswordPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { QazaPage } from '@/pages/QazaPage';
 import { PrayerCalendarPage } from '@/pages/PrayerCalendarPage';
@@ -33,6 +34,7 @@ function AppRoutes() {
         path="/auth"
         element={session ? <Navigate to="/" replace /> : <AuthScreen />}
       />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route
         element={
           <Protected>
