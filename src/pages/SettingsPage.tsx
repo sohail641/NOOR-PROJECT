@@ -60,8 +60,12 @@ export function SettingsPage() {
   async function exportData() {
     setExporting(true);
     try {
-      const backup = await buildBackupPayload(async (table, from, to) => {
-        const { data, error } = await supabase.from(table).select('*').range(from, to);
+      const backup = await buildBackupPayload(async (table, from, to, orderBy) => {
+        const { data, error } = await supabase
+          .from(table)
+          .select('*')
+          .order(orderBy.column, { ascending: orderBy.ascending })
+          .range(from, to);
         return {
           data: data ?? null,
           error: error ? { message: error.message } : null,

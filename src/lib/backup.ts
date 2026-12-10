@@ -30,10 +30,21 @@ export interface TablePageResult {
   error: { message: string } | null;
 }
 
+export interface TableOrderBy {
+  column: string;
+  ascending: boolean;
+}
+
+export const DEFAULT_BACKUP_ORDER: TableOrderBy = {
+  column: 'id',
+  ascending: true,
+};
+
 export type FetchTablePage = (
   table: string,
   from: number,
   to: number,
+  orderBy: TableOrderBy,
 ) => Promise<TablePageResult>;
 
 export interface NoorBackupPayload {
@@ -78,7 +89,7 @@ export async function buildBackupPayload(
     while (true) {
       const to = from + pageSize - 1;
       try {
-        const res = await fetchPage(table, from, to);
+        const res = await fetchPage(table, from, to, DEFAULT_BACKUP_ORDER);
         if (res.error) {
           tableError = res.error.message || 'Unknown database error';
           break;

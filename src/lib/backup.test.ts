@@ -2,18 +2,20 @@ import { describe, expect, it } from 'vitest';
 import {
   BACKUP_FORMAT_VERSION,
   BACKUP_TABLES,
+  DEFAULT_BACKUP_ORDER,
   buildBackupPayload,
   type FetchTablePage,
+  type TableOrderBy,
 } from './backup';
 
 describe('buildBackupPayload', () => {
-  it('paginates tables larger than pageSize without truncating rows', async () => {
+  it('paginates tables larger than pageSize with stable ordering without truncating rows', async () => {
     const totalRows = 2505;
     const allRows = Array.from({ length: totalRows }, (_, i) => ({ id: i + 1 }));
-    const calls: Array<{ from: number; to: number }> = [];
+    const calls: Array<{ from: number; to: number; orderBy: TableOrderBy }> = [];
 
-    const fetchPage: FetchTablePage = async (_table, from, to) => {
-      calls.push({ from, to });
+    const fetchPage: FetchTablePage = async (_table, from, to, orderBy) => {
+      calls.push({ from, to, orderBy });
       return { data: allRows.slice(from, to + 1), error: null };
     };
 
@@ -24,9 +26,9 @@ describe('buildBackupPayload', () => {
     });
 
     expect(calls).toEqual([
-      { from: 0, to: 999 },
-      { from: 1000, to: 1999 },
-      { from: 2000, to: 2999 },
+      { from: 0, to: 999, orderBy: DEFAULT_BACKUP_ORDER },
+      { from: 1000, to: 1999, orderBy: DEFAULT_BACKUP_ORDER },
+      { from: 2000, to: 2999, orderBy: DEFAULT_BACKUP_ORDER },
     ]);
     expect(result.tables.qaza_completions).toHaveLength(2505);
     expect(result.metadata.row_counts.qaza_completions).toBe(2505);
