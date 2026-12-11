@@ -4,8 +4,14 @@ import { Sun, Sunrise, Sunset, MoonStar, ArrowRight, Flame, CircleDot, HeartHand
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import type { IslamicContent, QazaCompletion, TahajjudRecord } from '@/lib/types';
-import { computePrayerTimes, nextPrayer, formatPrayerTime, type PrayerTimes } from '@/lib/prayer';
-import { toLocalDateStr } from '@/lib/date';
+import {
+  computePrayerTimesForLocalDate,
+  formatPrayerTime,
+  getPrayerState,
+  type PrayerState,
+  type PrayerTimes,
+} from '@/lib/prayer';
+import { shiftLocalDate, toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
 import { formatLocationSummary } from '@/lib/validation';
 import { Card, SectionTitle, ProgressRing } from '@/components/ui';
@@ -62,31 +68,53 @@ export function DashboardPage() {
     })();
   }, [session, today]);
 
-  const times: PrayerTimes | null = useMemo(() => {
+  const prayerBundle: { times: PrayerTimes; state: PrayerState } | null = useMemo(() => {
     if (!hasSavedLocation) return null;
-    return computePrayerTimes(now, settings.latitude, settings.longitude, {
+    const opts = {
       calculationMethod: settings.calculation_method,
       asrMadhab: settings.asr_madhab,
       timeZone: settings.timezone,
+    };
+    const todayTimes = computePrayerTimesForLocalDate(today, settings.latitude, settings.longitude, opts);
+    const yesterdayTimes = computePrayerTimesForLocalDate(
+      shiftLocalDate(today, -1),
+      settings.latitude,
+      settings.longitude,
+      opts,
+    );
+    const tomorrowTimes = computePrayerTimesForLocalDate(
+      shiftLocalDate(today, 1),
+      settings.latitude,
+      settings.longitude,
+      opts,
+    );
+    const state = getPrayerState(now, todayTimes, yesterdayTimes, tomorrowTimes, {
+      timeZone: settings.timezone,
     });
-  }, [now, settings, hasSavedLocation]);
+    return { times: todayTimes, state };
+  }, [now, today, settings, hasSavedLocation]);
 
-  const upcoming = useMemo(
-    () => (times ? nextPrayer(times, now, settings.timezone) : null),
-    [times, now, settings.timezone],
-  );
+  const times = prayerBundle?.times ?? null;
+  const prayerState = prayerBundle?.state ?? null;
 
   const greeting = useMemo(() => {
-    const h = now.getHours();
+    const h = Number(
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: settings.timezone,
+        hour: '2-digit',
+        hourCycle: 'h23',
+      }).format(now),
+    );
     if (h < 5) return 'Peaceful night';
     if (h < 12) return 'Good morning';
     if (h < 17) return 'Good afternoon';
     return 'Good evening';
-  }, [now]);
+  }, [now, settings.timezone]);
 
   const hijriDate = useMemo(() => {
     try {
       return new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
+        timeZone: settings.timezone,
         day: 'numeric',
         month: 'long',
         year: 'numeric',
@@ -94,7 +122,7 @@ export function DashboardPage() {
     } catch {
       return '';
     }
-  }, [now]);
+  }, [now, settings.timezone]);
 
   const quickLinks = [
     { to: '/tasbeeh', icon: CircleDot, label: 'Tasbeeh', value: `${tasbeehToday.toLocaleString()} today` },
@@ -127,28 +155,64 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Next prayer hero */}
-      {times && upcoming ? (
+      {/* Current & next prayer hero */}
+      {times && prayerState ? (
         <Card className="relative mb-8 overflow-hidden border-noor-gold/35 bg-gradient-to-br from-noor-card via-noor-card to-[#17130d] p-5 sm:p-6">
           <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-noor-gold/10 blur-3xl" />
           <div className="relative flex flex-col gap-7">
             <div className="flex flex-wrap items-start justify-between gap-5">
               <div>
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-noor-gold-light/80">
-                  <Clock3 className="h-3.5 w-3.5" /> Next prayer
+                  <Clock3 className="h-3.5 w-3.5" />{' '}
+                  {prayerState.phase === 'prayer' ? 'Current prayer' : 'Prayer window'}
                 </div>
-                <div className="mt-3 flex items-center gap-3">
-                  {(() => {
-                    const Icon = PRAYER_ICONS[upcoming.key];
-                    return <Icon className="h-8 w-8 text-noor-gold" />;
-                  })()}
-                  <div>
-                    <p className="text-3xl font-extrabold capitalize tracking-tight text-noor-ink-primary">{upcoming.key}</p>
-                    <p className="text-sm text-noor-gold-light">{formatPrayerTime(upcoming.time)}</p>
-                  </div>
-                </div>
-                <p className="mt-3 text-sm text-noor-ink-secondary">
-                  Begins in <span className="font-semibold text-noor-ink-primary">{Math.floor(upcoming.remainingMinutes / 60)}h {upcoming.remainingMinutes % 60}m</span>
+                {prayerState.phase === 'prayer' && prayerState.current && prayerState.currentEndsAt ? (
+                  <>
+                    <div className="mt-3 flex items-center gap-3">
+                      {(() => {
+                        const Icon = PRAYER_ICONS[prayerState.current];
+                        return <Icon className="h-8 w-8 text-noor-gold" />;
+                      })()}
+                      <div>
+                        <p className="text-3xl font-extrabold capitalize tracking-tight text-noor-ink-primary">
+                          Current prayer: {prayerState.current}
+                        </p>
+                        <p className="text-sm text-noor-gold-light">
+                          Ends at {formatPrayerTime(prayerState.currentEndsAt)}
+                        </p>
+                      </div>
+                    </div>
+                    <p className="mt-3 text-sm text-noor-ink-secondary">
+                      Ends in{' '}
+                      <span className="font-semibold text-noor-ink-primary">
+                        {Math.floor(prayerState.remainingMinutes / 60)}h {prayerState.remainingMinutes % 60}m
+                      </span>
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="mt-3 flex items-center gap-3">
+                      <Sunrise className="h-8 w-8 text-noor-gold" />
+                      <div>
+                        <p className="text-2xl font-extrabold tracking-tight text-noor-ink-primary sm:text-3xl">
+                          No obligatory prayer now
+                        </p>
+                        <p className="text-sm text-noor-gold-light">
+                          Next: <span className="capitalize">{prayerState.next}</span> at {formatPrayerTime(prayerState.nextStartsAt)}
+                        </p>
+                      </div>
+                    </div>
+                    <p className="mt-3 text-sm text-noor-ink-secondary">
+                      <span className="capitalize">{prayerState.next}</span> in{' '}
+                      <span className="font-semibold text-noor-ink-primary">
+                        {Math.floor(prayerState.remainingMinutes / 60)}h {prayerState.remainingMinutes % 60}m
+                      </span>
+                    </p>
+                  </>
+                )}
+                <p className="mt-2 text-xs text-noor-ink-secondary">
+                  Next: <span className="capitalize font-medium text-noor-ink-primary">{prayerState.next}</span> at{' '}
+                  {formatPrayerTime(prayerState.nextStartsAt)}
                 </p>
                 <p className="mt-1 text-xs text-noor-ink-secondary/80">
                   {formatLocationSummary(settings.latitude, settings.longitude, settings.timezone)}
@@ -161,12 +225,12 @@ export function DashboardPage() {
             <div className="grid grid-cols-5 divide-x divide-noor-border/70 rounded-xl border border-noor-border/70 bg-black/15 py-3">
               {(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as const).map((p) => {
                 const Icon = PRAYER_ICONS[p];
-                const isNext = p === upcoming.key;
+                const isCurrent = prayerState.current === p;
                 return (
-                  <div key={p} className={`flex flex-col items-center gap-1 ${isNext ? 'text-noor-gold-light' : 'text-noor-ink-secondary'}`}>
-                    <Icon className={`h-4 w-4 ${isNext ? 'text-noor-gold' : ''}`} />
+                  <div key={p} className={`flex flex-col items-center gap-1 ${isCurrent ? 'text-noor-gold-light' : 'text-noor-ink-secondary'}`}>
+                    <Icon className={`h-4 w-4 ${isCurrent ? 'text-noor-gold' : ''}`} />
                     <span className="text-[10px] capitalize">{p}</span>
-                    <span className={`text-[11px] font-semibold ${isNext ? 'text-noor-ink-primary' : 'text-noor-ink-secondary'}`}>{formatPrayerTime(times[p])}</span>
+                    <span className={`text-[11px] font-semibold ${isCurrent ? 'text-noor-ink-primary' : 'text-noor-ink-secondary'}`}>{formatPrayerTime(times[p])}</span>
                   </div>
                 );
               })}

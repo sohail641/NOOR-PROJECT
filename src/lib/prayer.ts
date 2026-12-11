@@ -183,6 +183,165 @@ export function nextPrayer(
   return { key: 'fajr', time: times.fajr, remainingMinutes: fajrTomorrow - nowMinutes };
 }
 
+/** Supported Isha window end-time rules. Only `'fajr'` is currently implemented. */
+export type IshaEndRule = 'fajr' | 'midnight';
+export const DEFAULT_ISHA_END_RULE: IshaEndRule = 'fajr';
+
+export interface PrayerState {
+  phase: 'prayer' | 'none';
+  current: ObligatoryPrayer | null;
+  currentStartedAt: string | null;
+  currentEndsAt: string | null;
+  next: ObligatoryPrayer;
+  nextStartsAt: string;
+  remainingMinutes: number;
+}
+
+export interface PrayerStateOptions {
+  /** IANA timezone used to interpret `now` consistently across devices. */
+  timeZone?: string | null;
+  /** Rule for when the Isha window ends (default `'fajr'`; `'midnight'` is unimplemented). */
+  ishaEndRule?: IshaEndRule;
+}
+
+/**
+ * Pure helper computing daily prayer times for an explicit `YYYY-MM-DD` date string
+ * in `options.timeZone`, avoiding browser-local day-boundary drift.
+ */
+export function computePrayerTimesForLocalDate(
+  dateStr: string,
+  latitude: number,
+  longitude: number,
+  options?: PrayerCalculationOptions,
+): PrayerTimes {
+  const tz = options?.timeZone ?? getDeviceTimeZone();
+  const coords = new Coordinates(latitude, longitude);
+  const params = getCalculationParameters(
+    options?.calculationMethod ?? 3,
+    options?.asrMadhab ?? 'standard',
+  );
+  const adhanTimes = new AdhanPrayerTimes(coords, parseLocalDate(dateStr), params);
+  return {
+    fajr: formatDateToHHMM(adhanTimes.fajr, tz),
+    sunrise: formatDateToHHMM(adhanTimes.sunrise, tz),
+    dhuhr: formatDateToHHMM(adhanTimes.dhuhr, tz),
+    asr: formatDateToHHMM(adhanTimes.asr, tz),
+    maghrib: formatDateToHHMM(adhanTimes.maghrib, tz),
+    isha: formatDateToHHMM(adhanTimes.isha, tz),
+  };
+}
+
+/**
+ * Pure function determining the active obligatory prayer window and next prayer.
+ * Does not call `Date.now()`; `now` is always passed in by the caller.
+ */
+export function getPrayerState(
+  now: Date,
+  today: PrayerTimes,
+  yesterday: PrayerTimes,
+  tomorrow: PrayerTimes,
+  options?: PrayerStateOptions,
+): PrayerState {
+  const ishaEndRule = options?.ishaEndRule ?? DEFAULT_ISHA_END_RULE;
+  if (ishaEndRule === 'midnight') {
+    throw new Error('Isha end rule "midnight" is not implemented yet.');
+  }
+
+  const nowMin = options?.timeZone
+    ? currentMinutesInZone(now, options.timeZone)
+    : now.getHours() * 60 + now.getMinutes();
+
+  const fajrMin = hhmmToMinutes(today.fajr);
+  const sunriseMin = hhmmToMinutes(today.sunrise);
+  const dhuhrMin = hhmmToMinutes(today.dhuhr);
+  const asrMin = hhmmToMinutes(today.asr);
+  const maghribMin = hhmmToMinutes(today.maghrib);
+  const ishaMin = hhmmToMinutes(today.isha);
+  const tomorrowFajrMin = hhmmToMinutes(tomorrow.fajr);
+
+  if (nowMin < fajrMin) {
+    return {
+      phase: 'prayer',
+      current: 'isha',
+      currentStartedAt: yesterday.isha,
+      currentEndsAt: today.fajr,
+      next: 'fajr',
+      nextStartsAt: today.fajr,
+      remainingMinutes: fajrMin - nowMin,
+    };
+  }
+
+  if (nowMin < sunriseMin) {
+    return {
+      phase: 'prayer',
+      current: 'fajr',
+      currentStartedAt: today.fajr,
+      currentEndsAt: today.sunrise,
+      next: 'dhuhr',
+      nextStartsAt: today.dhuhr,
+      remainingMinutes: sunriseMin - nowMin,
+    };
+  }
+
+  if (nowMin < dhuhrMin) {
+    return {
+      phase: 'none',
+      current: null,
+      currentStartedAt: null,
+      currentEndsAt: null,
+      next: 'dhuhr',
+      nextStartsAt: today.dhuhr,
+      remainingMinutes: dhuhrMin - nowMin,
+    };
+  }
+
+  if (nowMin < asrMin) {
+    return {
+      phase: 'prayer',
+      current: 'dhuhr',
+      currentStartedAt: today.dhuhr,
+      currentEndsAt: today.asr,
+      next: 'asr',
+      nextStartsAt: today.asr,
+      remainingMinutes: asrMin - nowMin,
+    };
+  }
+
+  if (nowMin < maghribMin) {
+    return {
+      phase: 'prayer',
+      current: 'asr',
+      currentStartedAt: today.asr,
+      currentEndsAt: today.maghrib,
+      next: 'maghrib',
+      nextStartsAt: today.maghrib,
+      remainingMinutes: maghribMin - nowMin,
+    };
+  }
+
+  if (nowMin < ishaMin) {
+    return {
+      phase: 'prayer',
+      current: 'maghrib',
+      currentStartedAt: today.maghrib,
+      currentEndsAt: today.isha,
+      next: 'isha',
+      nextStartsAt: today.isha,
+      remainingMinutes: ishaMin - nowMin,
+    };
+  }
+
+  return {
+    phase: 'prayer',
+    current: 'isha',
+    currentStartedAt: today.isha,
+    currentEndsAt: tomorrow.fajr,
+    next: 'fajr',
+    nextStartsAt: tomorrow.fajr,
+    remainingMinutes: tomorrowFajrMin + 24 * 60 - nowMin,
+  };
+}
+
 /**
  * Tahajjud engine: given maghrib and fajr (minutes since midnight),
  * computes midnight and the start of the last third of the night.

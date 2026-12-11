@@ -60,3 +60,10 @@
    | `20261210000400_revoke_anon_grants.sql` | `20261211125817_revoke_anon_grants.sql` | `revoke_anon_grants` |
    | `20261211000500_revoke_extra_privileges.sql` | `20261211131024_revoke_extra_privileges.sql` | `revoke_extra_privileges` |
    | `20261211202000_durood_arabic_optional.sql` | `20261211150143_durood_arabic_optional.sql` | `durood_arabic_optional` |
+
+## M2f: Current Prayer Window (`fix/m2f-current-prayer`)
+
+1. **Isha End-Time Assumption (`DEFAULT_ISHA_END_RULE = 'fajr'`):**
+   - In `src/lib/prayer.ts`, `getPrayerState` treats the Isha prayer window as lasting until the next Fajr (default `'fajr'`), including after midnight before today's Fajr (where `currentStartedAt` is yesterday's Isha and `currentEndsAt` is today's Fajr).
+   - An alternative `'midnight'` rule option is typed in `IshaEndRule` but intentionally left unimplemented.
+   - **Assumption pending scholar review:** Whether to treat Isha's preferred/end boundary as Islamic midnight or next Fajr depends on madhab and scholarly guidance; NOOR keeps `'fajr'` as a single named constant pending review.
