@@ -59,3 +59,4 @@
    | `20261210000300_tasbeeh_arabic_optional_and_seed.sql` | `20261211125809_tasbeeh_arabic_optional_and_seed.sql` | `tasbeeh_arabic_optional_and_seed` |
    | `20261210000400_revoke_anon_grants.sql` | `20261211125817_revoke_anon_grants.sql` | `revoke_anon_grants` |
    | `20261211000500_revoke_extra_privileges.sql` | `20261211131024_revoke_extra_privileges.sql` | `revoke_extra_privileges` |
+   | `20261211202000_durood_arabic_optional.sql` | `20261211150143_durood_arabic_optional.sql` | `durood_arabic_optional` |

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildSessionTimestamps,
+  formatLocationSummary,
   isValidCoordinates,
+  parsePositiveInteger,
   validateCoordinates,
 } from './validation';
 
@@ -93,5 +95,31 @@ describe('buildSessionTimestamps', () => {
     const now = new Date('2026-12-11T10:05:00.000Z');
     const ts = buildSessionTimestamps(futureStart, now);
     expect(ts.started_at).toBe(ts.finished_at);
+  });
+});
+
+describe('parsePositiveInteger', () => {
+  it('accepts valid positive integers', () => {
+    expect(parsePositiveInteger('1')).toBe(1);
+    expect(parsePositiveInteger('33')).toBe(33);
+    expect(parsePositiveInteger(' 100 ')).toBe(100);
+  });
+
+  it('rejects zero, negative, decimal, empty, and non-numeric inputs', () => {
+    expect(parsePositiveInteger('0')).toBeNull();
+    expect(parsePositiveInteger('-5')).toBeNull();
+    expect(parsePositiveInteger('3.14')).toBeNull();
+    expect(parsePositiveInteger('')).toBeNull();
+    expect(parsePositiveInteger('   ')).toBeNull();
+    expect(parsePositiveInteger('abc')).toBeNull();
+    expect(parsePositiveInteger('12a')).toBeNull();
+  });
+});
+
+describe('formatLocationSummary', () => {
+  it('formats coordinates and timezone into a readable label', () => {
+    expect(formatLocationSummary(28.6692, 77.4538, 'Asia/Calcutta')).toBe(
+      'Prayer times for 28.6692, 77.4538 (Asia/Calcutta)',
+    );
   });
 });

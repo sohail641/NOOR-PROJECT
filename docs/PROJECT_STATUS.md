@@ -1,7 +1,7 @@
 # NOOR — Project Status
 
-**Current Branch:** `chore/m2c-schema-fixes`  
-**Latest Milestone:** Milestone M2c — Schema Fixes (Applied to `NOOR` / `dmvsdsffwdylhcctzhlg`)  
+**Current Branch:** `fix/m2e-save-errors`  
+**Latest Milestone:** Milestone M2e — Save Error Fixes & Nullable `durood_types.arabic`  
 **Working Directory:** `D:\projects\noor`
 
 ## Completed in Milestone M1
@@ -17,7 +17,8 @@
 
 ## Database Status
 
-- Applied all 9 migrations to Supabase project **`NOOR`** (`dmvsdsffwdylhcctzhlg`) on `2026-12-11` (remote versions `20261211125603` through `20261211131024`).
+- Applied all 10 migrations to Supabase project **`NOOR`** (`dmvsdsffwdylhcctzhlg`) on `2026-12-11` (remote versions `20261211125603` through `20261211150143`, including `durood_arabic_optional`).
+- Both `tasbeeh_types.arabic` and `durood_types.arabic` are nullable (`is_nullable = YES`).
 - Renamed local migration files in `supabase/migrations/` with `git mv` so prefixes match the remote versions recorded in `docs/DECISIONS.md`.
 - All 22 tables exist in `public` with `rls_enabled = true`; `anon`/`PUBLIC` have 0 grants; `authenticated` has 0 `TRUNCATE`/`REFERENCES`/`TRIGGER` privileges; `islamic_content` grants `SELECT` only to `authenticated`.
 - `public.tasbeeh_types` contains the 5 seeded system rows (`user_id = NULL`, `is_system = true`).
