@@ -1,0 +1,4 @@
+REVOKE TRUNCATE, REFERENCES, TRIGGER ON ALL TABLES IN SCHEMA public FROM authenticated;
+REVOKE ALL ON public.islamic_content FROM authenticated;
+GRANT SELECT ON public.islamic_content TO authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLES FROM authenticated;
