@@ -1,7 +1,7 @@
 # NOOR — Project Status
 
 **Current Branch:** `chore/m2c-schema-fixes`  
-**Latest Milestone:** Milestone M2c — Schema Fixes (Prepared on branch; not applied to DB)  
+**Latest Milestone:** Milestone M2c — Schema Fixes (Applied to `NOOR` / `dmvsdsffwdylhcctzhlg`)  
 **Working Directory:** `D:\projects\noor`
 
 ## Completed in Milestone M1
@@ -17,6 +17,7 @@
 
 ## Database Status
 
-- Renamed `20261207104550_20261207000000_initial_schema.sql.sql` to `20261207104550_initial_schema.sql`.
-- Prepared corrective migrations (`20261210000000_fix_shared_tables_rls_and_ownership.sql`, `20261210000100_add_missing_indexes.sql`, `20261210000200_add_missing_check_constraints.sql`, `20261210000300_tasbeeh_arabic_optional_and_seed.sql`) and verification queries (`supabase/tests/rls_checks.sql`) on `chore/m2c-schema-fixes`.
-- **Not applied** to any database yet.
+- Applied all 8 migrations in filename order to Supabase project **`NOOR`** (`dmvsdsffwdylhcctzhlg`) on `2026-12-11` (remote versions `20261211125603` through `20261211125817`, recorded in `docs/DECISIONS.md`).
+- All 22 tables exist in `public` with `rls_enabled = true`.
+- `public.tasbeeh_types` contains the 5 seeded system rows (`user_id = NULL`, `is_system = true`).
+- Post-migration read-only checks (`supabase/tests/rls_checks.sql`), security advisors, and performance advisors were run for review.
