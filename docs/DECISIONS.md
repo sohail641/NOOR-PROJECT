@@ -38,17 +38,24 @@
    - Altered `tasbeeh_types.arabic` to nullable (`DROP NOT NULL`) and updated `TasbeehType.arabic` to `string | null` (with safe empty/null rendering in `TasbeehPage.tsx`).
    - Seeded the 5 core system `tasbeeh_types` (`SubhanAllah`, `Alhamdulillah`, `Allahu Akbar`, `Astaghfirullah`, `La ilaha illallah`) with `user_id = NULL`, `is_system = true`, `default_target`, and `sort_order` only (leaving `arabic`, `transliteration`, and `translation` `NULL`). `durood_types` and `islamic_content` are intentionally left unseeded pending verified text.
 
-5. **Revoke `anon` Grants (`20261210000400_revoke_anon_grants.sql`):**
+5. **Revoke `anon` Grants (`20261211125817_revoke_anon_grants.sql`):**
    - Explicitly revoked `ALL` on existing and future tables and sequences in `public` from `anon`.
 
-6. **Remote Migration Versions (`NOOR` / `dmvsdsffwdylhcctzhlg`):**
-   | Local File | Remote Version | Remote Name |
+6. **Revoke Extra Table Privileges (`20261211131024_revoke_extra_privileges.sql`):**
+   - Revoked `TRUNCATE`, `REFERENCES`, and `TRIGGER` on existing and future tables in `public` from `authenticated`.
+   - Revoked `ALL` on `public.islamic_content` from `authenticated` and re-granted `SELECT` only.
+
+7. **Remote Migration Versions (`NOOR` / `dmvsdsffwdylhcctzhlg`):**
+   Local migration files were renamed with `git mv` to match the remote versions recorded by Supabase:
+
+   | Previous Local Filename | Renamed Local File (Remote Version) | Remote Name |
    |---|---|---|
-   | `20261207104550_initial_schema.sql` | `20261211125603` | `initial_schema` |
-   | `20261209170000_qaza_completions_count_idempotency.sql` | `20261211125608` | `qaza_completions_count_idempotency` |
-   | `20261209170500_user_durood_favourites.sql` | `20261211125614` | `user_durood_favourites` |
-   | `20261210000000_fix_shared_tables_rls_and_ownership.sql` | `20261211125719` | `fix_shared_tables_rls_and_ownership` |
-   | `20261210000100_add_missing_indexes.sql` | `20261211125758` | `add_missing_indexes` |
-   | `20261210000200_add_missing_check_constraints.sql` | `20261211125804` | `add_missing_check_constraints` |
-   | `20261210000300_tasbeeh_arabic_optional_and_seed.sql` | `20261211125809` | `tasbeeh_arabic_optional_and_seed` |
-   | `20261210000400_revoke_anon_grants.sql` | `20261211125817` | `revoke_anon_grants` |
+   | `20261207104550_initial_schema.sql` | `20261211125603_initial_schema.sql` | `initial_schema` |
+   | `20261209170000_qaza_completions_count_idempotency.sql` | `20261211125608_qaza_completions_count_idempotency.sql` | `qaza_completions_count_idempotency` |
+   | `20261209170500_user_durood_favourites.sql` | `20261211125614_user_durood_favourites.sql` | `user_durood_favourites` |
+   | `20261210000000_fix_shared_tables_rls_and_ownership.sql` | `20261211125719_fix_shared_tables_rls_and_ownership.sql` | `fix_shared_tables_rls_and_ownership` |
+   | `20261210000100_add_missing_indexes.sql` | `20261211125758_add_missing_indexes.sql` | `add_missing_indexes` |
+   | `20261210000200_add_missing_check_constraints.sql` | `20261211125804_add_missing_check_constraints.sql` | `add_missing_check_constraints` |
+   | `20261210000300_tasbeeh_arabic_optional_and_seed.sql` | `20261211125809_tasbeeh_arabic_optional_and_seed.sql` | `tasbeeh_arabic_optional_and_seed` |
+   | `20261210000400_revoke_anon_grants.sql` | `20261211125817_revoke_anon_grants.sql` | `revoke_anon_grants` |
+   | `20261211000500_revoke_extra_privileges.sql` | `20261211131024_revoke_extra_privileges.sql` | `revoke_extra_privileges` |
