@@ -7,6 +7,7 @@ import type { IslamicContent, QazaCompletion, TahajjudRecord } from '@/lib/types
 import { computePrayerTimes, nextPrayer, formatPrayerTime, type PrayerTimes } from '@/lib/prayer';
 import { toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
+import { formatLocationSummary } from '@/lib/validation';
 import { Card, SectionTitle, ProgressRing } from '@/components/ui';
 
 const PRAYER_ICONS = {
@@ -148,6 +149,9 @@ export function DashboardPage() {
                 </div>
                 <p className="mt-3 text-sm text-noor-ink-secondary">
                   Begins in <span className="font-semibold text-noor-ink-primary">{Math.floor(upcoming.remainingMinutes / 60)}h {upcoming.remainingMinutes % 60}m</span>
+                </p>
+                <p className="mt-1 text-xs text-noor-ink-secondary/80">
+                  {formatLocationSummary(settings.latitude, settings.longitude, settings.timezone)}
                 </p>
               </div>
               <Link to="/calendar" className="flex items-center gap-1.5 rounded-lg border border-noor-gold/25 px-3 py-2 text-xs font-semibold text-noor-gold-light transition-colors hover:border-noor-gold/60 hover:bg-noor-gold/10">

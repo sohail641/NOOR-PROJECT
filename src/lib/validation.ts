@@ -89,3 +89,21 @@ export function buildSessionTimestamps(
 
   return { started_at: new Date(startedMs).toISOString(), finished_at };
 }
+
+const POSITIVE_INT_RE = /^\d+$/;
+
+export function parsePositiveInteger(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!POSITIVE_INT_RE.test(trimmed)) return null;
+  const value = Number(trimmed);
+  if (!Number.isSafeInteger(value) || value < 1) return null;
+  return value;
+}
+
+export function formatLocationSummary(
+  latitude: number,
+  longitude: number,
+  timezone: string,
+): string {
+  return `Prayer times for ${latitude}, ${longitude} (${timezone})`;
+}

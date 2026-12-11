@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
 import { handleSupabaseError } from '@/lib/errors';
-import { buildSessionTimestamps } from '@/lib/validation';
+import { buildSessionTimestamps, parsePositiveInteger } from '@/lib/validation';
 import type { DuroodType, DuroodDailyTotal } from '@/lib/types';
 import { Button, Card, PageHeader, ProgressRing, Modal, Input, Badge } from '@/components/ui';
 
@@ -146,13 +146,18 @@ export function DuroodPage() {
 
   async function addCustom() {
     if (!form.name.trim() || !session) return;
+    const goal = parsePositiveInteger(form.goal);
+    if (goal === null) {
+      toast.error('Daily goal must be a whole number of at least 1.');
+      return;
+    }
     const { data, error } = await supabase
       .from('durood_types')
       .insert({
         user_id: session.user.id,
         name: form.name.trim(),
-        arabic: form.arabic.trim() || form.name.trim(),
-        daily_goal: Number(form.goal) || 100,
+        arabic: form.arabic.trim() || null,
+        daily_goal: goal,
         is_system: false,
         sort_order: 99,
       })
@@ -208,7 +213,7 @@ export function DuroodPage() {
                   <Heart className={`h-4 w-4 ${favourites.has(t.id) ? 'fill-noor-gold' : ''}`} />
                 </button>
               </div>
-              {t.arabic && t.arabic !== t.name && (
+              {t.arabic?.trim() && t.arabic.trim() !== t.name && (
                 <p className="mt-2 truncate text-right font-arabic text-base text-noor-gold-light/80" dir="rtl">
                   {t.arabic}
                 </p>
@@ -226,7 +231,7 @@ export function DuroodPage() {
       {selected && (
         <div className="mb-8 flex flex-col items-center rounded-2xl border border-noor-border bg-noor-card p-6">
           <p className="mb-1 text-lg font-bold text-noor-ink-primary">{selected.name}</p>
-          {selected.arabic && selected.arabic !== selected.name && (
+          {selected.arabic?.trim() && selected.arabic.trim() !== selected.name && (
             <p className="mt-3 text-center font-arabic text-xl leading-loose text-noor-gold-light" dir="rtl">
               {selected.arabic}
             </p>
@@ -291,7 +296,7 @@ export function DuroodPage() {
         <div className="space-y-4">
           <Input label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} placeholder="e.g. Durood Tunajjina" />
           <Input label="Arabic text (optional)" value={form.arabic} onChange={(v) => setForm({ ...form, arabic: v })} />
-          <Input label="Daily goal" type="number" min={1} value={form.goal} onChange={(v) => setForm({ ...form, goal: v })} />
+          <Input label="Daily goal" type="text" value={form.goal} onChange={(v) => setForm({ ...form, goal: v })} placeholder="e.g. 100" />
           <Button fullWidth onClick={addCustom} disabled={!form.name.trim()}>Add Durood</Button>
         </div>
       </Modal>

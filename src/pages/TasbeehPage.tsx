@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
 import { handleSupabaseError } from '@/lib/errors';
-import { buildSessionTimestamps } from '@/lib/validation';
+import { buildSessionTimestamps, parsePositiveInteger } from '@/lib/validation';
 import type { TasbeehType, TasbeehDailyTotal } from '@/lib/types';
 import { Button, Card, PageHeader, ProgressRing, Modal, Input, SectionTitle, EmptyState } from '@/components/ui';
 
@@ -25,6 +25,7 @@ export function TasbeehPage() {
   const [showCustom, setShowCustom] = useState(false);
   const [customName, setCustomName] = useState('');
   const [customArabic, setCustomArabic] = useState('');
+  const [customTargetInput, setCustomTargetInput] = useState('');
   const [pastSessions, setPastSessions] = useState<{ id: string; count: number; started_at: string; type_id: string }[]>([]);
 
   useEffect(() => {
@@ -76,8 +77,22 @@ export function TasbeehPage() {
     });
   }
 
+  function applyCustomTarget() {
+    const parsed = parsePositiveInteger(customTargetInput);
+    if (parsed === null) {
+      toast.error('Target must be a whole number of at least 1.');
+      return;
+    }
+    setTarget(parsed);
+    setCustomTargetInput('');
+  }
+
   async function saveSession() {
     if (!selected || count === 0) return;
+    if (!Number.isInteger(target) || target < 1) {
+      toast.error('Target must be a whole number of at least 1.');
+      return;
+    }
     const existing = history.find((h) => h.type_id === selected.id && h.total_date === today);
     const timestamps = buildSessionTimestamps(sessionStartedAt);
 
@@ -221,7 +236,7 @@ export function TasbeehPage() {
             />
           </button>
 
-          <div className="mt-6 flex gap-2">
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
             {TARGETS.map((t) => (
               <button
                 key={t}
@@ -235,6 +250,18 @@ export function TasbeehPage() {
                 {t}
               </button>
             ))}
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                inputMode="numeric"
+                value={customTargetInput}
+                onChange={(e) => setCustomTargetInput(e.target.value)}
+                placeholder="Custom"
+                aria-label="Custom target"
+                className="w-20 rounded-lg border border-noor-border bg-noor-background px-2.5 py-1.5 text-xs text-noor-ink-primary focus:border-noor-gold/60 focus:outline-none"
+              />
+              <Button variant="outline" size="sm" onClick={applyCustomTarget}>Set</Button>
+            </div>
           </div>
 
           <div className="mt-6 flex items-center gap-3">

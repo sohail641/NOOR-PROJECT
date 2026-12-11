@@ -7,7 +7,11 @@ import { useAuth } from '@/lib/auth';
 import { toLocalDateStr } from '@/lib/date';
 import { buildBackupPayload, type NoorBackupPayload } from '@/lib/backup';
 import { handleSupabaseError } from '@/lib/errors';
-import { LOCATION_HELPER_TEXT, validateCoordinates } from '@/lib/validation';
+import {
+  LOCATION_HELPER_TEXT,
+  formatLocationSummary,
+  validateCoordinates,
+} from '@/lib/validation';
 import { Button, Card, PageHeader, SectionTitle, Input, Badge } from '@/components/ui';
 
 interface SettingsState {
@@ -21,11 +25,16 @@ export function SettingsPage() {
   const { session, signOut } = useAuth();
   const navigate = useNavigate();
   const [settings, setSettings] = useState<SettingsState>({
-    latitude: '29.9587',
-    longitude: '31.5619',
+    latitude: '',
+    longitude: '',
     calculation_method: '3',
     asr_madhab: 'standard',
   });
+  const [savedLocation, setSavedLocation] = useState<{
+    latitude: number;
+    longitude: number;
+    timezone: string;
+  } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [lastBackup, setLastBackup] = useState<NoorBackupPayload['metadata'] | null>(null);
 
@@ -39,6 +48,11 @@ export function SettingsPage() {
           calculation_method: String(data.calculation_method),
           asr_madhab: data.asr_madhab,
         });
+        setSavedLocation({
+          latitude: data.latitude,
+          longitude: data.longitude,
+          timezone: data.timezone,
+        });
       }
     });
   }, [session]);
@@ -50,19 +64,27 @@ export function SettingsPage() {
       return;
     }
 
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     const { error } = await supabase.from('prayer_settings').upsert(
       {
         latitude: check.latitude,
         longitude: check.longitude,
         calculation_method: Number(settings.calculation_method) || 3,
         asr_madhab: settings.asr_madhab,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timezone,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'user_id' },
     );
     if (error) toast.error(handleSupabaseError(error, 'save settings'));
-    else toast.success('Settings saved');
+    else {
+      setSavedLocation({
+        latitude: check.latitude,
+        longitude: check.longitude,
+        timezone,
+      });
+      toast.success('Settings saved');
+    }
   }
 
   async function exportData() {
@@ -111,6 +133,15 @@ export function SettingsPage() {
           <Input label="Longitude" type="text" value={settings.longitude} onChange={(v) => setSettings({ ...settings, longitude: v })} />
         </div>
         <p className="mt-2 text-xs text-noor-ink-secondary">{LOCATION_HELPER_TEXT}</p>
+        {savedLocation && (
+          <p className="mt-1.5 text-xs font-medium text-noor-gold-light">
+            {formatLocationSummary(
+              savedLocation.latitude,
+              savedLocation.longitude,
+              savedLocation.timezone,
+            )}
+          </p>
+        )}
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium text-noor-ink-secondary">Calculation method</span>
