@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import { useAuth } from './auth';
 import type { PrayerSettings } from './types';
 import { DEFAULT_PRAYER_COORDS, getDeviceTimeZone } from './prayer';
+import { isValidCoordinates } from './validation';
 
 export function resolveEffectiveSettings(row: Partial<PrayerSettings> | null | undefined): PrayerSettings {
   const deviceTz = getDeviceTimeZone();
@@ -21,6 +22,7 @@ export function resolveEffectiveSettings(row: Partial<PrayerSettings> | null | u
 export function usePrayerSettings() {
   const { session } = useAuth();
   const [settings, setSettings] = useState<PrayerSettings>(() => resolveEffectiveSettings(null));
+  const [hasSavedLocation, setHasSavedLocation] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -32,6 +34,7 @@ export function usePrayerSettings() {
       .maybeSingle()
       .then(({ data }) => {
         if (!active) return;
+        setHasSavedLocation(Boolean(data && isValidCoordinates(data.latitude, data.longitude)));
         setSettings(resolveEffectiveSettings(data));
         setLoaded(true);
       });
@@ -40,5 +43,5 @@ export function usePrayerSettings() {
     };
   }, [session]);
 
-  return { settings, loaded };
+  return { settings, hasSavedLocation, loaded };
 }

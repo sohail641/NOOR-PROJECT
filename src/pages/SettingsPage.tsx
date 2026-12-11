@@ -6,6 +6,8 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { toLocalDateStr } from '@/lib/date';
 import { buildBackupPayload, type NoorBackupPayload } from '@/lib/backup';
+import { handleSupabaseError } from '@/lib/errors';
+import { LOCATION_HELPER_TEXT, validateCoordinates } from '@/lib/validation';
 import { Button, Card, PageHeader, SectionTitle, Input, Badge } from '@/components/ui';
 
 interface SettingsState {
@@ -42,10 +44,16 @@ export function SettingsPage() {
   }, [session]);
 
   async function saveLocation() {
+    const check = validateCoordinates(settings.latitude, settings.longitude);
+    if (!check.ok) {
+      toast.error(check.error);
+      return;
+    }
+
     const { error } = await supabase.from('prayer_settings').upsert(
       {
-        latitude: Number(settings.latitude) || 0,
-        longitude: Number(settings.longitude) || 0,
+        latitude: check.latitude,
+        longitude: check.longitude,
         calculation_method: Number(settings.calculation_method) || 3,
         asr_madhab: settings.asr_madhab,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -53,7 +61,7 @@ export function SettingsPage() {
       },
       { onConflict: 'user_id' },
     );
-    if (error) toast.error('Could not save settings');
+    if (error) toast.error(handleSupabaseError(error, 'save settings'));
     else toast.success('Settings saved');
   }
 
@@ -99,9 +107,10 @@ export function SettingsPage() {
       <SectionTitle>Prayer calculation</SectionTitle>
       <Card className="mb-8">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Input label="Latitude" type="number" value={settings.latitude} onChange={(v) => setSettings({ ...settings, latitude: v })} />
-          <Input label="Longitude" type="number" value={settings.longitude} onChange={(v) => setSettings({ ...settings, longitude: v })} />
+          <Input label="Latitude" type="text" value={settings.latitude} onChange={(v) => setSettings({ ...settings, latitude: v })} />
+          <Input label="Longitude" type="text" value={settings.longitude} onChange={(v) => setSettings({ ...settings, longitude: v })} />
         </div>
+        <p className="mt-2 text-xs text-noor-ink-secondary">{LOCATION_HELPER_TEXT}</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <label className="block">
             <span className="mb-1.5 block text-sm font-medium text-noor-ink-secondary">Calculation method</span>

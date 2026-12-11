@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { handleSupabaseError } from '@/lib/errors';
 import { useAuth } from '@/lib/auth';
 import type { PrayerName, PrayerStatus } from '@/lib/types';
 import { PRAYER_LABELS, STATUS_LABELS } from '@/lib/types';
@@ -86,7 +87,7 @@ export function PrayerCalendarPage() {
       },
       { onConflict: 'user_id,prayer_date,prayer' },
     );
-    if (error) toast.error('Could not save status');
+    if (error) toast.error(handleSupabaseError(error, 'save status'));
     else {
       setOccurrences((prev) => ({ ...prev, [`${date}|${prayer}`]: status }));
       toast.success(`${PRAYER_LABELS[prayer]} — ${STATUS_LABELS[status]}`);

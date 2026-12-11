@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { BookOpen, Check, Clock } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { handleSupabaseError } from '@/lib/errors';
 import { useAuth } from '@/lib/auth';
 import { toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
@@ -59,7 +60,7 @@ export function SurahsPage() {
       .select()
       .single();
     if (error || !data) {
-      toast.error('Could not save reminder');
+      toast.error(handleSupabaseError(error, 'save reminder'));
       return;
     }
     setReminders((prev) => [...prev.filter((r) => r.surah_number !== surah), data]);
@@ -74,7 +75,7 @@ export function SurahsPage() {
       if (error.code === '23505') {
         toast.info('Already recorded as read today');
       } else {
-        toast.error('Could not save');
+        toast.error(handleSupabaseError(error, 'save reading history'));
       }
       return;
     }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { MoonStar, Clock } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { handleSupabaseError } from '@/lib/errors';
 import { useAuth } from '@/lib/auth';
 import type { TahajjudRecord, TahajjudReminder } from '@/lib/types';
 import { computeTahajjudWindow, formatPrayerTime } from '@/lib/prayer';
@@ -51,7 +52,7 @@ export function TahajjudPage() {
       .select()
       .single();
     if (error || !data) {
-      toast.error('Could not save');
+      toast.error(handleSupabaseError(error, 'save Tahajjud record'));
       return;
     }
     setRecords((prev) => [data, ...prev.filter((r) => r.record_date !== today)]);
@@ -65,7 +66,7 @@ export function TahajjudPage() {
       .select()
       .single();
     if (error || !data) {
-      toast.error('Could not save reminder settings');
+      toast.error(handleSupabaseError(error, 'save reminder settings'));
       return;
     }
     setReminder(data);

@@ -8,6 +8,7 @@ import { PRAYER_LABELS } from '@/lib/types';
 import { OBLIGATORY_PRAYERS } from '@/lib/prayer';
 import { toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
+import { handleSupabaseError } from '@/lib/errors';
 import {
   estimateQaza,
   generateIdempotencyKey,
@@ -24,7 +25,7 @@ interface FormState {
 }
 
 const DEFAULT_FORM: FormState = {
-  start_date: `${new Date().getFullYear() - 5}-01-01`,
+  start_date: '',
   perPrayer: {
     fajr: { enabled: true, freq: 5 },
     dhuhr: { enabled: true, freq: 3 },
@@ -44,6 +45,7 @@ export function QazaPage() {
   const [form, setForm] = useState<FormState>(DEFAULT_FORM);
   const [loading, setLoading] = useState(true);
   const [showCalc, setShowCalc] = useState(false);
+  const [confirmZeroEstimate, setConfirmZeroEstimate] = useState(false);
 
   const [completePrayer, setCompletePrayer] = useState<PrayerName | null>(null);
   const [completeCount, setCompleteCount] = useState('1');
@@ -109,8 +111,9 @@ export function QazaPage() {
   const totalRemaining = rows.reduce((s, r) => s + r.remaining, 0);
   const totalCompleted = Array.from(completionsByPrayer.values()).reduce((s, n) => s + n, 0);
 
-  async function saveEstimate() {
-    const result = estimateQaza({
+  const previewResult = useMemo(() => {
+    if (!form.start_date || form.start_date >= today) return null;
+    return estimateQaza({
       startDate: form.start_date,
       endDate: today,
       ramadanExcluded: form.ramadan_excluded,
@@ -122,6 +125,42 @@ export function QazaPage() {
         isha: { weeklyFrequency: form.perPrayer.isha.enabled ? form.perPrayer.isha.freq : 0 },
       },
     });
+  }, [form, today]);
+
+  const previewTotal = previewResult
+    ? previewResult.perPrayer.reduce((sum, r) => sum + r.missedEstimate, 0)
+    : 0;
+
+  async function saveEstimate() {
+    if (!form.start_date) {
+      toast.error('Please enter the start date when obligatory prayers began for you');
+      return;
+    }
+    if (form.start_date >= today) {
+      toast.error('Start date must be before today');
+      return;
+    }
+
+    const result =
+      previewResult ??
+      estimateQaza({
+        startDate: form.start_date,
+        endDate: today,
+        ramadanExcluded: form.ramadan_excluded,
+        perPrayer: {
+          fajr: { weeklyFrequency: form.perPrayer.fajr.enabled ? form.perPrayer.fajr.freq : 0 },
+          dhuhr: { weeklyFrequency: form.perPrayer.dhuhr.enabled ? form.perPrayer.dhuhr.freq : 0 },
+          asr: { weeklyFrequency: form.perPrayer.asr.enabled ? form.perPrayer.asr.freq : 0 },
+          maghrib: { weeklyFrequency: form.perPrayer.maghrib.enabled ? form.perPrayer.maghrib.freq : 0 },
+          isha: { weeklyFrequency: form.perPrayer.isha.enabled ? form.perPrayer.isha.freq : 0 },
+        },
+      });
+
+    const totalEstimate = result.perPrayer.reduce((sum, r) => sum + r.missedEstimate, 0);
+    if (totalEstimate === 0 && !confirmZeroEstimate) {
+      toast.warning('The calculated total is 0. Confirm below if you really want to save an all-zero estimate.');
+      return;
+    }
 
     const rowsToUpsert = result.perPrayer.map((res) => {
       const existing = estimates.find((e) => e.prayer === res.prayer);
@@ -140,10 +179,11 @@ export function QazaPage() {
     const { error } = await supabase.from('qaza_estimates').upsert(rowsToUpsert, {
       onConflict: 'user_id,prayer',
     });
-    if (error) toast.error('Could not save estimate');
+    if (error) toast.error(handleSupabaseError(error, 'save estimate'));
     else {
       toast.success('Qaza estimate saved');
       setShowCalc(false);
+      setConfirmZeroEstimate(false);
       load();
     }
   }
@@ -170,7 +210,7 @@ export function QazaPage() {
         if (error.code === '23505') {
           toast.info('This completion was already recorded');
         } else {
-          toast.error('Could not record completion');
+          toast.error(handleSupabaseError(error, 'record completion'));
         }
         return;
       }
@@ -209,7 +249,7 @@ export function QazaPage() {
         reason: adjustReason.trim(),
       });
       if (error) {
-        toast.error('Could not save adjustment');
+        toast.error(handleSupabaseError(error, 'save adjustment'));
         return;
       }
       toast.success('Adjustment saved');
@@ -224,7 +264,7 @@ export function QazaPage() {
 
   async function removeAdjustment(id: string) {
     const { error } = await supabase.from('qaza_adjustments').delete().eq('id', id);
-    if (error) toast.error('Could not remove adjustment');
+    if (error) toast.error(handleSupabaseError(error, 'remove adjustment'));
     else load();
   }
 
@@ -263,12 +303,20 @@ export function QazaPage() {
         <Card className="mb-8 border-noor-gold/30">
           <SectionTitle>Historical Qaza Calculator</SectionTitle>
           <div className="space-y-5">
-            <Input
-              label="When did obligatory Salah begin for you?"
-              type="date"
-              value={form.start_date}
-              onChange={(v) => setForm({ ...form, start_date: v })}
-            />
+            <div>
+              <Input
+                label="When did obligatory Salah begin for you?"
+                type="date"
+                value={form.start_date}
+                onChange={(v) => {
+                  setForm({ ...form, start_date: v });
+                  setConfirmZeroEstimate(false);
+                }}
+              />
+              <p className="mt-1.5 text-xs text-noor-ink-secondary">
+                Choose the date from which prayers became obligatory for you (must be before today).
+              </p>
+            </div>
             <div className="space-y-3">
               <p className="text-sm font-medium text-noor-ink-secondary">
                 How many days per week was each prayer typically missed?
@@ -317,6 +365,34 @@ export function QazaPage() {
               />
               Exclude Ramadan days from the estimate
             </label>
+            {previewResult && (
+              <div className="rounded-xl border border-noor-border bg-noor-background/50 p-4">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-noor-ink-secondary">
+                  Preview totals to be saved
+                </p>
+                <div className="grid grid-cols-5 gap-2 text-center">
+                  {previewResult.perPrayer.map((r) => (
+                    <div key={r.prayer}>
+                      <p className="text-[11px] capitalize text-noor-ink-secondary">{PRAYER_LABELS[r.prayer]}</p>
+                      <p className="text-sm font-bold text-noor-ink-primary">{r.missedEstimate.toLocaleString()}</p>
+                    </div>
+                  ))}
+                </div>
+                {previewTotal === 0 && (
+                  <label className="mt-3 flex items-start gap-2 rounded-lg border border-noor-warning/40 bg-noor-warning/10 p-3 text-xs text-noor-ink-primary">
+                    <input
+                      type="checkbox"
+                      checked={confirmZeroEstimate}
+                      onChange={(e) => setConfirmZeroEstimate(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 accent-noor-gold"
+                    />
+                    <span>
+                      The calculated total is 0 prayers. Check this box to confirm you want to save an all-zero estimate.
+                    </span>
+                  </label>
+                )}
+              </div>
+            )}
             <Button onClick={saveEstimate} fullWidth>Save estimate</Button>
             <p className="text-xs leading-relaxed text-noor-ink-secondary/70">
               These figures are personal estimates based on your own history. For religious rulings

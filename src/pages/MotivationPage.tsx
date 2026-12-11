@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Heart, Copy, Quote } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { handleSupabaseError } from '@/lib/errors';
 import { useAuth } from '@/lib/auth';
 import type { IslamicContent } from '@/lib/types';
 import { Button, Card, PageHeader, SectionTitle, Badge, EmptyState } from '@/components/ui';
@@ -46,7 +47,7 @@ export function MotivationPage() {
   async function toggleFavourite(c: IslamicContent) {
     if (favourites.has(c.id)) {
       const { error } = await supabase.from('user_favourites').delete().eq('content_id', c.id);
-      if (error) return toast.error('Could not update');
+      if (error) return toast.error(handleSupabaseError(error, 'update favourites'));
       setFavourites((prev) => {
         const next = new Set(prev);
         next.delete(c.id);
@@ -54,7 +55,7 @@ export function MotivationPage() {
       });
     } else {
       const { error } = await supabase.from('user_favourites').insert({ content_id: c.id });
-      if (error) return toast.error('Could not update');
+      if (error) return toast.error(handleSupabaseError(error, 'update favourites'));
       setFavourites((prev) => new Set(prev).add(c.id));
     }
   }

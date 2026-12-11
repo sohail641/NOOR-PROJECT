@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Flame, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { handleSupabaseError } from '@/lib/errors';
 import { useAuth } from '@/lib/auth';
 import type { Habit, HabitLog } from '@/lib/types';
 import { isCompleted, currentStreak, weeklyProgress } from '@/lib/habits';
@@ -60,7 +61,7 @@ export function HabitsPage() {
       .insert(DEFAULT_HABITS.map((h, i) => ({ ...h, sort_order: i })))
       .select();
     if (error) {
-      toast.error('Could not set up default habits');
+      toast.error(handleSupabaseError(error, 'set up default habits'));
       setLoading(false);
       return;
     }
@@ -76,7 +77,7 @@ export function HabitsPage() {
     const existing = logs.find((l) => l.habit_id === habit.id && l.log_date === today);
     if (existing) {
       const { error } = await supabase.from('habit_logs').delete().eq('id', existing.id);
-      if (error) return toast.error('Could not update');
+      if (error) return toast.error(handleSupabaseError(error, 'update habit'));
       setLogs((prev) => prev.filter((l) => l.id !== existing.id));
     } else {
       const { data, error } = await supabase
@@ -84,7 +85,7 @@ export function HabitsPage() {
         .insert({ habit_id: habit.id, log_date: today, value: habit.daily_target })
         .select()
         .single();
-      if (error || !data) return toast.error('Could not update');
+      if (error || !data) return toast.error(handleSupabaseError(error, 'update habit'));
       setLogs((prev) => [...prev, data]);
     }
   }
@@ -103,7 +104,7 @@ export function HabitsPage() {
       })
       .select()
       .single();
-    if (error || !data) return toast.error('Could not create habit');
+    if (error || !data) return toast.error(handleSupabaseError(error, 'create habit'));
     setHabits((prev) => [...prev, data]);
     setShowAdd(false);
     setNewName('');
@@ -112,7 +113,7 @@ export function HabitsPage() {
 
   async function removeHabit(id: string) {
     const { error } = await supabase.from('habits').delete().eq('id', id);
-    if (error) return toast.error('Could not remove habit');
+    if (error) return toast.error(handleSupabaseError(error, 'remove habit'));
     setHabits((prev) => prev.filter((h) => h.id !== id));
     toast.success('Habit removed');
   }

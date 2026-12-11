@@ -5,6 +5,8 @@ import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
+import { handleSupabaseError } from '@/lib/errors';
+import { buildSessionTimestamps } from '@/lib/validation';
 import type { TasbeehType, TasbeehDailyTotal } from '@/lib/types';
 import { Button, Card, PageHeader, ProgressRing, Modal, Input, SectionTitle, EmptyState } from '@/components/ui';
 
@@ -16,6 +18,7 @@ export function TasbeehPage() {
   const [types, setTypes] = useState<TasbeehType[]>([]);
   const [selected, setSelected] = useState<TasbeehType | null>(null);
   const [count, setCount] = useState(0);
+  const [sessionStartedAt, setSessionStartedAt] = useState<string | null>(null);
   const [target, setTarget] = useState(33);
   const [history, setHistory] = useState<TasbeehDailyTotal[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,35 +60,44 @@ export function TasbeehPage() {
   function tap() {
     if (!selected) return;
     navigator.vibrate?.(15);
+    if (count === 0) {
+      setSessionStartedAt(new Date().toISOString());
+    }
     const next = count + 1;
     setCount(next);
     if (next === target) toast.success(`Target of ${target} reached — Alhamdulillah`);
   }
 
   function undo() {
-    setCount((c) => Math.max(0, c - 1));
+    setCount((c) => {
+      const next = Math.max(0, c - 1);
+      if (next === 0) setSessionStartedAt(null);
+      return next;
+    });
   }
 
   async function saveSession() {
     if (!selected || count === 0) return;
     const existing = history.find((h) => h.type_id === selected.id && h.total_date === today);
+    const timestamps = buildSessionTimestamps(sessionStartedAt);
 
     const { error: sessError } = await supabase.from('tasbeeh_sessions').insert({
       type_id: selected.id,
       count,
       target,
-      finished_at: new Date().toISOString(),
+      started_at: timestamps.started_at,
+      finished_at: timestamps.finished_at,
     });
     if (sessError) {
-      toast.error('Could not save session');
+      toast.error(handleSupabaseError(sessError, 'save session'));
       return;
     }
 
-    let totalError: { message: string } | null = null;
+    let totalError: unknown = null;
     if (existing) {
       const { error } = await supabase
         .from('tasbeeh_daily_totals')
-        .update({ total: existing.total + count, updated_at: new Date().toISOString() })
+        .update({ total: existing.total + count, updated_at: timestamps.finished_at })
         .eq('id', existing.id);
       totalError = error;
     } else {
@@ -97,7 +109,7 @@ export function TasbeehPage() {
       totalError = error;
     }
     if (totalError) {
-      toast.error(`Session saved, but could not update daily total: ${totalError.message}`);
+      toast.error(handleSupabaseError(totalError, 'update daily total'));
       return;
     }
     setHistory((prev) => {
@@ -112,6 +124,7 @@ export function TasbeehPage() {
     });
     toast.success(`Session saved: ${count}× ${selected.name}`);
     setCount(0);
+    setSessionStartedAt(null);
   }
 
   function reset() {
@@ -119,13 +132,15 @@ export function TasbeehPage() {
       toast('Counter reset without saving', { description: 'Tap "Save session" to keep your count.' });
     }
     setCount(0);
+    setSessionStartedAt(null);
   }
 
   async function addCustomZikr() {
-    if (!customName.trim()) return;
+    if (!customName.trim() || !session) return;
     const { data, error } = await supabase
       .from('tasbeeh_types')
       .insert({
+        user_id: session.user.id,
         name: customName.trim(),
         arabic: customArabic.trim() || null,
         default_target: 33,
@@ -135,7 +150,7 @@ export function TasbeehPage() {
       .select()
       .single();
     if (error || !data) {
-      toast.error('Could not create zikr');
+      toast.error(handleSupabaseError(error, 'create zikr'));
       return;
     }
     setTypes((prev) => [...prev, data]);
@@ -161,6 +176,7 @@ export function TasbeehPage() {
               setSelected(t);
               setTarget(t.default_target);
               setCount(0);
+              setSessionStartedAt(null);
             }}
             className={`shrink-0 rounded-xl border px-4 py-2 text-sm font-medium transition-all ${
               selected?.id === t.id
