@@ -17,8 +17,8 @@
 
 ## Database Status
 
-- Applied 12 migrations to Supabase project **`NOOR`** (`dmvsdsffwdylhcctzhlg`) through `2026-12-16` (latest recorded remote version `20261216183926` `types_archive`, adding `archived_at` to `tasbeeh_types` and `durood_types`).
-- `20261216200000_types_no_delete.sql` is committed on `feat/m2g-manage-custom-zikr` and pending application (not yet in `list_migrations`).
+- Applied all 13 migrations to Supabase project **`NOOR`** (`dmvsdsffwdylhcctzhlg`) through `2026-12-17` (latest recorded remote versions `20261216183926` `types_archive` and `20261216185315` `types_no_delete`).
+- `tasbeeh_types` and `durood_types` have nullable `archived_at` and no `DELETE` policy or privilege for `authenticated`.
 - `tasbeeh_sessions` and `durood_sessions` now have nullable `client_id` + partial unique indexes (`uq_tasbeeh_sessions_user_client_id`, `uq_durood_sessions_user_client_id`) and atomic `SECURITY INVOKER` RPCs (`save_tasbeeh_session`, `save_durood_session`) callable by `authenticated` only.
 - Both `tasbeeh_types.arabic` and `durood_types.arabic` are nullable (`is_nullable = YES`).
 - Renamed local migration files in `supabase/migrations/` with `git mv` so prefixes match the remote versions recorded in `docs/DECISIONS.md`.
