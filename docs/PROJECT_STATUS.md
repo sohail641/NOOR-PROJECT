@@ -1,7 +1,7 @@
 # NOOR — Project Status
 
-**Current Branch:** `feat/m3-safe-saves`  
-**Latest Milestone:** Milestone M3 — Atomic & Idempotent Session Saves  
+**Current Branch:** `feat/m2g-manage-custom-zikr`  
+**Latest Milestone:** Milestone M2g — Manage Custom Tasbeeh & Durood  
 **Working Directory:** `D:\projects\noor`
 
 ## Completed in Milestone M1
@@ -17,7 +17,8 @@
 
 ## Database Status
 
-- Applied all 11 migrations to Supabase project **`NOOR`** (`dmvsdsffwdylhcctzhlg`) through `2026-12-16` (latest remote version `20261216133335` `atomic_session_saves`).
+- Applied 12 migrations to Supabase project **`NOOR`** (`dmvsdsffwdylhcctzhlg`) through `2026-12-16` (latest recorded remote version `20261216183926` `types_archive`, adding `archived_at` to `tasbeeh_types` and `durood_types`).
+- `20261216200000_types_no_delete.sql` is committed on `feat/m2g-manage-custom-zikr` and pending application (not yet in `list_migrations`).
 - `tasbeeh_sessions` and `durood_sessions` now have nullable `client_id` + partial unique indexes (`uq_tasbeeh_sessions_user_client_id`, `uq_durood_sessions_user_client_id`) and atomic `SECURITY INVOKER` RPCs (`save_tasbeeh_session`, `save_durood_session`) callable by `authenticated` only.
 - Both `tasbeeh_types.arabic` and `durood_types.arabic` are nullable (`is_nullable = YES`).
 - Renamed local migration files in `supabase/migrations/` with `git mv` so prefixes match the remote versions recorded in `docs/DECISIONS.md`.

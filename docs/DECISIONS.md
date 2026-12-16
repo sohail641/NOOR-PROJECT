@@ -81,3 +81,12 @@
    - Added `SECURITY INVOKER` (`SET search_path = ''`) functions `public.save_tasbeeh_session(...)` and `public.save_durood_session(...)` that derive `user_id` from `auth.uid()`, insert the session (`ON CONFLICT DO NOTHING`), and update the daily total only when a new session row is inserted.
    - Revoked `EXECUTE` from `PUBLIC` and `anon`; granted `EXECUTE` to `authenticated` only.
    - Remote version recorded on `NOOR` (`dmvsdsffwdylhcctzhlg`): `20261216133335` (`atomic_session_saves`).
+
+## M2g: Manage Custom Tasbeeh & Durood (`feat/m2g-manage-custom-zikr`)
+
+1. **Soft-Archive (`20261216183926_types_archive.sql`):**
+   - Added nullable `archived_at timestamptz` to `public.tasbeeh_types` and `public.durood_types` so custom items can be hidden and restored without triggering `ON DELETE CASCADE` on historical sessions, daily totals, or `user_durood_favourites`.
+   - Remote version recorded on `NOOR` (`dmvsdsffwdylhcctzhlg`): `20261216183926` (`types_archive`).
+2. **Block Hard Deletes (`20261216200000_types_no_delete.sql` — pending):**
+   - Drops the `DELETE` RLS policies and revokes `DELETE` from `authenticated` on `public.tasbeeh_types` and `public.durood_types`.
+   - **Pending:** timed out during MCP `apply_migration` and is not yet recorded in `list_migrations`.
