@@ -6,6 +6,11 @@ import { useAuth } from '@/lib/auth';
 import { toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
 import { handleSupabaseError } from '@/lib/errors';
+import {
+  buildSaveDuroodParams,
+  generateClientSessionId,
+  parseSaveDuroodResult,
+} from '@/lib/sessionSave';
 import { buildSessionTimestamps, parsePositiveInteger } from '@/lib/validation';
 import type { DuroodType, DuroodDailyTotal } from '@/lib/types';
 import { Button, Card, PageHeader, ProgressRing, Modal, Input, Badge } from '@/components/ui';
@@ -18,6 +23,8 @@ export function DuroodPage() {
   const [selected, setSelected] = useState<DuroodType | null>(null);
   const [count, setCount] = useState(0);
   const [sessionStartedAt, setSessionStartedAt] = useState<string | null>(null);
+  const [clientId, setClientId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [totals, setTotals] = useState<DuroodDailyTotal[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCustom, setShowCustom] = useState(false);
@@ -60,6 +67,7 @@ export function DuroodPage() {
     navigator.vibrate?.(15);
     if (count === 0) {
       setSessionStartedAt(new Date().toISOString());
+      setClientId((prev) => prev ?? generateClientSessionId());
     }
     const next = count + 1;
     setCount(next);
@@ -69,51 +77,48 @@ export function DuroodPage() {
   }
 
   async function saveSession() {
-    if (!selected || count === 0) return;
+    if (!selected || count === 0 || saving) return;
+    const activeClientId = clientId ?? generateClientSessionId();
+    if (!clientId) setClientId(activeClientId);
+
     const existing = totals.find((h) => h.type_id === selected.id && h.total_date === today);
     const timestamps = buildSessionTimestamps(sessionStartedAt);
-    const { error } = await supabase.from('durood_sessions').insert({
-      type_id: selected.id,
+    const params = buildSaveDuroodParams({
+      clientId: activeClientId,
+      typeId: selected.id,
       count,
-      started_at: timestamps.started_at,
-      finished_at: timestamps.finished_at,
+      startedAt: timestamps.started_at,
+      finishedAt: timestamps.finished_at,
+      totalDate: today,
     });
-    if (error) {
-      toast.error(handleSupabaseError(error, 'save session'));
-      return;
-    }
-    let totalError: unknown = null;
-    if (existing) {
-      const { error: updateErr } = await supabase
-        .from('durood_daily_totals')
-        .update({ total: existing.total + count, updated_at: timestamps.finished_at })
-        .eq('id', existing.id);
-      totalError = updateErr;
-    } else {
-      const { error: insertErr } = await supabase.from('durood_daily_totals').insert({
-        type_id: selected.id,
-        total_date: today,
-        total: count,
-      });
-      totalError = insertErr;
-    }
-    if (totalError) {
-      toast.error(handleSupabaseError(totalError, 'update daily total'));
-      return;
-    }
-    setTotals((prev) => {
-      const others = prev.filter((h) => !(h.type_id === selected.id && h.total_date === today));
-      const updated: DuroodDailyTotal = {
+
+    setSaving(true);
+    try {
+      const { data, error } = await supabase.rpc('save_durood_session', params);
+      if (error) {
+        toast.error(handleSupabaseError(error, 'save session'));
+        return;
+      }
+      const parsed = parseSaveDuroodResult(data);
+      const savedTotal: DuroodDailyTotal = parsed?.daily_total ?? {
         id: existing?.id ?? `local-${selected.id}-${today}`,
         total_date: today,
         type_id: selected.id,
         total: (existing?.total ?? 0) + count,
       };
-      return [updated, ...others];
-    });
-    toast.success(`Session saved: ${count}× ${selected.name}`);
-    setCount(0);
-    setSessionStartedAt(null);
+      setTotals((prev) => [
+        savedTotal,
+        ...prev.filter((h) => !(h.type_id === selected.id && h.total_date === today)),
+      ]);
+      toast.success(`Session saved: ${count}× ${selected.name}`);
+      setCount(0);
+      setSessionStartedAt(null);
+      setClientId(null);
+    } catch (err) {
+      toast.error(handleSupabaseError(err, 'save session'));
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function toggleFavourite(t: DuroodType) {
@@ -192,6 +197,8 @@ export function DuroodPage() {
               onClick={() => {
                 setSelected(t);
                 setCount(0);
+                setSessionStartedAt(null);
+                setClientId(null);
               }}
               className={selected?.id === t.id ? 'border-noor-gold/60' : ''}
             >
@@ -266,20 +273,26 @@ export function DuroodPage() {
               onClick={() =>
                 setCount((c) => {
                   const next = Math.max(0, c - 1);
-                  if (next === 0) setSessionStartedAt(null);
+                  if (next === 0) {
+                    setSessionStartedAt(null);
+                    setClientId(null);
+                  }
                   return next;
                 })
               }
             >
               <Undo2 className="h-4 w-4" /> Undo
             </Button>
-            <Button onClick={saveSession} disabled={count === 0}>Save session</Button>
+            <Button onClick={saveSession} disabled={count === 0 || saving}>
+              {saving ? 'Saving…' : 'Save session'}
+            </Button>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => {
                 setCount(0);
                 setSessionStartedAt(null);
+                setClientId(null);
               }}
             >
               Reset

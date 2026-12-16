@@ -6,6 +6,11 @@ import { useAuth } from '@/lib/auth';
 import { toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
 import { handleSupabaseError } from '@/lib/errors';
+import {
+  buildSaveTasbeehParams,
+  generateClientSessionId,
+  parseSaveTasbeehResult,
+} from '@/lib/sessionSave';
 import { buildSessionTimestamps, parsePositiveInteger } from '@/lib/validation';
 import type { TasbeehType, TasbeehDailyTotal } from '@/lib/types';
 import { Button, Card, PageHeader, ProgressRing, Modal, Input, SectionTitle, EmptyState } from '@/components/ui';
@@ -19,6 +24,8 @@ export function TasbeehPage() {
   const [selected, setSelected] = useState<TasbeehType | null>(null);
   const [count, setCount] = useState(0);
   const [sessionStartedAt, setSessionStartedAt] = useState<string | null>(null);
+  const [clientId, setClientId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [target, setTarget] = useState(33);
   const [history, setHistory] = useState<TasbeehDailyTotal[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,6 +70,7 @@ export function TasbeehPage() {
     navigator.vibrate?.(15);
     if (count === 0) {
       setSessionStartedAt(new Date().toISOString());
+      setClientId((prev) => prev ?? generateClientSessionId());
     }
     const next = count + 1;
     setCount(next);
@@ -72,7 +80,10 @@ export function TasbeehPage() {
   function undo() {
     setCount((c) => {
       const next = Math.max(0, c - 1);
-      if (next === 0) setSessionStartedAt(null);
+      if (next === 0) {
+        setSessionStartedAt(null);
+        setClientId(null);
+      }
       return next;
     });
   }
@@ -88,58 +99,61 @@ export function TasbeehPage() {
   }
 
   async function saveSession() {
-    if (!selected || count === 0) return;
+    if (!selected || count === 0 || saving) return;
     if (!Number.isInteger(target) || target < 1) {
       toast.error('Target must be a whole number of at least 1.');
       return;
     }
+
+    const activeClientId = clientId ?? generateClientSessionId();
+    if (!clientId) setClientId(activeClientId);
+
     const existing = history.find((h) => h.type_id === selected.id && h.total_date === today);
     const timestamps = buildSessionTimestamps(sessionStartedAt);
-
-    const { error: sessError } = await supabase.from('tasbeeh_sessions').insert({
-      type_id: selected.id,
+    const params = buildSaveTasbeehParams({
+      clientId: activeClientId,
+      typeId: selected.id,
       count,
       target,
-      started_at: timestamps.started_at,
-      finished_at: timestamps.finished_at,
+      startedAt: timestamps.started_at,
+      finishedAt: timestamps.finished_at,
+      totalDate: today,
     });
-    if (sessError) {
-      toast.error(handleSupabaseError(sessError, 'save session'));
-      return;
-    }
 
-    let totalError: unknown = null;
-    if (existing) {
-      const { error } = await supabase
-        .from('tasbeeh_daily_totals')
-        .update({ total: existing.total + count, updated_at: timestamps.finished_at })
-        .eq('id', existing.id);
-      totalError = error;
-    } else {
-      const { error } = await supabase.from('tasbeeh_daily_totals').insert({
-        type_id: selected.id,
-        total_date: today,
-        total: count,
-      });
-      totalError = error;
-    }
-    if (totalError) {
-      toast.error(handleSupabaseError(totalError, 'update daily total'));
-      return;
-    }
-    setHistory((prev) => {
-      const others = prev.filter((h) => !(h.type_id === selected.id && h.total_date === today));
-      const updated: TasbeehDailyTotal = {
+    setSaving(true);
+    try {
+      const { data, error } = await supabase.rpc('save_tasbeeh_session', params);
+      if (error) {
+        toast.error(handleSupabaseError(error, 'save session'));
+        return;
+      }
+      const parsed = parseSaveTasbeehResult(data);
+      const savedTotal: TasbeehDailyTotal = parsed?.daily_total ?? {
         id: existing?.id ?? `local-${selected.id}-${today}`,
         total_date: today,
         type_id: selected.id,
         total: (existing?.total ?? 0) + count,
       };
-      return [updated, ...others];
-    });
-    toast.success(`Session saved: ${count}× ${selected.name}`);
-    setCount(0);
-    setSessionStartedAt(null);
+      setHistory((prev) => [
+        savedTotal,
+        ...prev.filter((h) => !(h.type_id === selected.id && h.total_date === today)),
+      ]);
+      if (parsed?.session) {
+        const savedSession = parsed.session;
+        setPastSessions((prev) => [
+          savedSession,
+          ...prev.filter((s) => s.id !== savedSession.id),
+        ]);
+      }
+      toast.success(`Session saved: ${count}× ${selected.name}`);
+      setCount(0);
+      setSessionStartedAt(null);
+      setClientId(null);
+    } catch (err) {
+      toast.error(handleSupabaseError(err, 'save session'));
+    } finally {
+      setSaving(false);
+    }
   }
 
   function reset() {
@@ -148,6 +162,7 @@ export function TasbeehPage() {
     }
     setCount(0);
     setSessionStartedAt(null);
+    setClientId(null);
   }
 
   async function addCustomZikr() {
@@ -192,6 +207,7 @@ export function TasbeehPage() {
               setTarget(t.default_target);
               setCount(0);
               setSessionStartedAt(null);
+              setClientId(null);
             }}
             className={`shrink-0 rounded-xl border px-4 py-2 text-sm font-medium transition-all ${
               selected?.id === t.id
@@ -268,7 +284,9 @@ export function TasbeehPage() {
             <Button variant="ghost" size="sm" onClick={undo}>
               <Undo2 className="h-4 w-4" /> Undo
             </Button>
-            <Button onClick={saveSession} disabled={count === 0}>Save session</Button>
+            <Button onClick={saveSession} disabled={count === 0 || saving}>
+              {saving ? 'Saving…' : 'Save session'}
+            </Button>
             <Button variant="ghost" size="sm" onClick={reset}>
               <RotateCcw className="h-4 w-4" /> Reset
             </Button>
