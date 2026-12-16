@@ -1,11 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { RotateCcw, Undo2, Plus } from 'lucide-react';
+import { RotateCcw, Undo2, Plus, Pencil, Trash2, RotateCw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
 import { handleSupabaseError } from '@/lib/errors';
+import {
+  buildArchivePayload,
+  buildRestorePayload,
+  canManageCustomType,
+  getArchivedCustomItems,
+  getVisibleItems,
+  pickNextAvailableItem,
+  validateCustomTypeForm,
+} from '@/lib/customTypes';
 import {
   buildSaveTasbeehParams,
   generateClientSessionId,
@@ -33,6 +42,12 @@ export function TasbeehPage() {
   const [customName, setCustomName] = useState('');
   const [customArabic, setCustomArabic] = useState('');
   const [customTargetInput, setCustomTargetInput] = useState('');
+  const [editingZikr, setEditingZikr] = useState<TasbeehType | null>(null);
+  const [editForm, setEditForm] = useState({ name: '', arabic: '', translation: '', target: '33' });
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [confirmArchiveZikr, setConfirmArchiveZikr] = useState<TasbeehType | null>(null);
+  const [archiving, setArchiving] = useState(false);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
   const [pastSessions, setPastSessions] = useState<{ id: string; count: number; started_at: string; type_id: string }[]>([]);
 
   useEffect(() => {
@@ -45,7 +60,10 @@ export function TasbeehPage() {
       ]);
       if (typesRes.data) {
         setTypes(typesRes.data);
-        setSelected(typesRes.data[0] ?? null);
+        const visible = getVisibleItems(typesRes.data);
+        const initial = visible[0] ?? null;
+        setSelected(initial);
+        if (initial) setTarget(initial.default_target);
       }
       if (totalsRes.data) setHistory(totalsRes.data);
       if (sessionsRes.data) setPastSessions(sessionsRes.data);
@@ -180,16 +198,161 @@ export function TasbeehPage() {
       .select()
       .single();
     if (error || !data) {
-      toast.error(handleSupabaseError(error, 'create zikr'));
+      if (error?.code === '23505') {
+        toast.error('You already have an item with this name (it may be archived).');
+      } else {
+        toast.error(handleSupabaseError(error, 'create zikr'));
+      }
       return;
     }
     setTypes((prev) => [...prev, data]);
     setSelected(data);
+    setTarget(data.default_target);
     setShowCustom(false);
     setCustomName('');
     setCustomArabic('');
     toast.success('Custom zikr added');
   }
+
+  function hasUnsavedCountFor(itemId: string): boolean {
+    return selected?.id === itemId && count > 0;
+  }
+
+  function openEditModal(t: TasbeehType) {
+    if (hasUnsavedCountFor(t.id)) {
+      toast.error('Please save or reset your current count before editing this item.');
+      return;
+    }
+    setEditingZikr(t);
+    setEditForm({
+      name: t.name,
+      arabic: t.arabic ?? '',
+      translation: t.translation ?? '',
+      target: String(t.default_target),
+    });
+  }
+
+  function openRemoveModal(t: TasbeehType) {
+    if (hasUnsavedCountFor(t.id)) {
+      toast.error('Please save or reset your current count before removing this item.');
+      return;
+    }
+    setConfirmArchiveZikr(t);
+  }
+
+  async function saveEditZikr() {
+    if (!editingZikr || savingEdit) return;
+    const check = validateCustomTypeForm({
+      name: editForm.name,
+      countValue: editForm.target,
+      countLabel: 'Default target',
+    });
+    if (!check.ok) {
+      toast.error(check.error);
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const { data, error } = await supabase
+        .from('tasbeeh_types')
+        .update({
+          name: check.name,
+          arabic: editForm.arabic.trim() || null,
+          translation: editForm.translation.trim() || null,
+          default_target: check.countValue,
+        })
+        .eq('id', editingZikr.id)
+        .select()
+        .single();
+
+      if (error || !data) {
+        if (error?.code === '23505') {
+          toast.error('You already have an item with this name (it may be archived).');
+        } else {
+          toast.error(handleSupabaseError(error, 'update zikr'));
+        }
+        return;
+      }
+
+      setTypes((prev) => prev.map((t) => (t.id === data.id ? data : t)));
+      if (selected?.id === data.id) {
+        setSelected(data);
+        setTarget(data.default_target);
+      }
+      setEditingZikr(null);
+      toast.success('Zikr updated');
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function archiveZikr() {
+    if (!confirmArchiveZikr || archiving) return;
+    if (hasUnsavedCountFor(confirmArchiveZikr.id)) {
+      toast.error('Please save or reset your current count before removing this item.');
+      return;
+    }
+    setArchiving(true);
+    try {
+      const { data, error } = await supabase
+        .from('tasbeeh_types')
+        .update(buildArchivePayload())
+        .eq('id', confirmArchiveZikr.id)
+        .select()
+        .single();
+
+      if (error || !data) {
+        toast.error(handleSupabaseError(error, 'remove zikr'));
+        return;
+      }
+
+      const nextTypes = types.map((t) => (t.id === data.id ? data : t));
+      setTypes(nextTypes);
+      if (selected?.id === data.id) {
+        const nextSelected = pickNextAvailableItem(nextTypes, data.id);
+        setSelected(nextSelected);
+        setTarget(nextSelected?.default_target ?? 33);
+        setCount(0);
+        setSessionStartedAt(null);
+        setClientId(null);
+      }
+      setConfirmArchiveZikr(null);
+      toast.success('Zikr hidden; past counts are kept');
+    } finally {
+      setArchiving(false);
+    }
+  }
+
+  async function restoreZikr(t: TasbeehType) {
+    if (restoringId) return;
+    setRestoringId(t.id);
+    try {
+      const { data, error } = await supabase
+        .from('tasbeeh_types')
+        .update(buildRestorePayload())
+        .eq('id', t.id)
+        .select()
+        .single();
+
+      if (error || !data) {
+        toast.error(handleSupabaseError(error, 'restore zikr'));
+        return;
+      }
+
+      setTypes((prev) => prev.map((item) => (item.id === data.id ? data : item)));
+      toast.success('Zikr restored');
+    } finally {
+      setRestoringId(null);
+    }
+  }
+
+  const visibleTypes = useMemo(() => getVisibleItems(types), [types]);
+  const archivedTypes = useMemo(
+    () => getArchivedCustomItems(types, session?.user.id),
+    [types, session?.user.id],
+  );
+  const canManageSelected = canManageCustomType(selected, session?.user.id);
 
   if (loading) return null;
 
@@ -199,7 +362,7 @@ export function TasbeehPage() {
 
       {/* Zikr selector */}
       <div className="mb-8 flex gap-2 overflow-x-auto pb-2 no-scrollbar">
-        {types.map((t) => (
+        {visibleTypes.map((t) => (
           <button
             key={t.id}
             onClick={() => {
@@ -228,7 +391,29 @@ export function TasbeehPage() {
 
       {selected && (
         <div className="mb-8 flex flex-col items-center">
-          <p className="mb-2 text-center text-xl font-bold text-noor-ink-primary">{selected.name}</p>
+          <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
+            <p className="text-center text-xl font-bold text-noor-ink-primary">{selected.name}</p>
+            {canManageSelected && (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => openEditModal(selected)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-noor-border px-2 py-1 text-xs text-noor-ink-secondary transition-colors hover:border-noor-gold/40 hover:text-noor-gold-light"
+                  aria-label="Edit custom zikr"
+                >
+                  <Pencil className="h-3 w-3" /> Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openRemoveModal(selected)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-noor-border px-2 py-1 text-xs text-noor-ink-secondary transition-colors hover:border-noor-error/50 hover:text-noor-error"
+                  aria-label="Remove custom zikr"
+                >
+                  <Trash2 className="h-3 w-3" /> Remove
+                </button>
+              </div>
+            )}
+          </div>
           {selected.arabic?.trim() && selected.arabic.trim() !== selected.name && (
             <p className="mb-6 text-center text-3xl font-arabic leading-relaxed text-noor-gold-light">{selected.arabic}</p>
           )}
@@ -328,11 +513,87 @@ export function TasbeehPage() {
         </div>
       )}
 
+      {archivedTypes.length > 0 && (
+        <div className="mt-8">
+          <SectionTitle>Archived</SectionTitle>
+          <div className="space-y-2">
+            {archivedTypes.map((t) => (
+              <Card key={t.id} className="flex items-center justify-between py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-noor-ink-primary">{t.name}</p>
+                  <p className="text-xs text-noor-ink-secondary">Default target {t.default_target}</p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={restoringId === t.id}
+                  onClick={() => restoreZikr(t)}
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  {restoringId === t.id ? 'Restoring…' : 'Restore'}
+                </Button>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
       <Modal open={showCustom} onClose={() => setShowCustom(false)} title="Add custom zikr">
         <div className="space-y-4">
           <Input label="Name" value={customName} onChange={setCustomName} placeholder="e.g. Subhanallahi wa bihamdihi" />
           <Input label="Arabic (optional)" value={customArabic} onChange={setCustomArabic} placeholder="سُبْحَانَ اللّٰهِ وَبِحَمْدِهِ" />
           <Button fullWidth onClick={addCustomZikr} disabled={!customName.trim()}>Add zikr</Button>
+        </div>
+      </Modal>
+
+      <Modal open={Boolean(editingZikr)} onClose={() => !savingEdit && setEditingZikr(null)} title="Edit custom zikr">
+        <div className="space-y-4">
+          <Input
+            label="Name"
+            value={editForm.name}
+            onChange={(v) => setEditForm({ ...editForm, name: v })}
+            placeholder="e.g. Subhanallahi wa bihamdihi"
+          />
+          <Input
+            label="Arabic (optional)"
+            value={editForm.arabic}
+            onChange={(v) => setEditForm({ ...editForm, arabic: v })}
+          />
+          <Input
+            label="Translation (optional)"
+            value={editForm.translation}
+            onChange={(v) => setEditForm({ ...editForm, translation: v })}
+          />
+          <Input
+            label="Default target"
+            type="text"
+            value={editForm.target}
+            onChange={(v) => setEditForm({ ...editForm, target: v })}
+            placeholder="e.g. 33"
+          />
+          <Button fullWidth onClick={saveEditZikr} disabled={savingEdit || !editForm.name.trim()}>
+            {savingEdit ? 'Saving…' : 'Save changes'}
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(confirmArchiveZikr)}
+        onClose={() => !archiving && setConfirmArchiveZikr(null)}
+        title="Remove custom zikr"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-noor-ink-secondary">
+            <span className="font-semibold text-noor-ink-primary">{confirmArchiveZikr?.name}</span> will be hidden and past counts are kept.
+          </p>
+          <div className="flex gap-3">
+            <Button variant="outline" fullWidth disabled={archiving} onClick={() => setConfirmArchiveZikr(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" fullWidth disabled={archiving} onClick={archiveZikr}>
+              {archiving ? 'Removing…' : 'Remove'}
+            </Button>
+          </div>
         </div>
       </Modal>
     </div>

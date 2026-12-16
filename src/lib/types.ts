@@ -56,6 +56,7 @@ export interface TasbeehType {
   translation: string | null;
   default_target: number;
   is_system: boolean;
+  archived_at?: string | null;
 }
 
 export interface TasbeehDailyTotal {
@@ -75,6 +76,7 @@ export interface DuroodType {
   daily_goal: number;
   is_favourite: boolean;
   is_system: boolean;
+  archived_at?: string | null;
 }
 
 export interface DuroodDailyTotal {

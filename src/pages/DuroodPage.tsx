@@ -1,11 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { Heart, Undo2, Plus } from 'lucide-react';
+import { Heart, Undo2, Plus, Pencil, Trash2, RotateCw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
 import { handleSupabaseError } from '@/lib/errors';
+import {
+  buildArchivePayload,
+  buildRestorePayload,
+  canManageCustomType,
+  getArchivedCustomItems,
+  getVisibleItems,
+  pickNextAvailableItem,
+  validateCustomTypeForm,
+} from '@/lib/customTypes';
 import {
   buildSaveDuroodParams,
   generateClientSessionId,
@@ -13,7 +22,7 @@ import {
 } from '@/lib/sessionSave';
 import { buildSessionTimestamps, parsePositiveInteger } from '@/lib/validation';
 import type { DuroodType, DuroodDailyTotal } from '@/lib/types';
-import { Button, Card, PageHeader, ProgressRing, Modal, Input, Badge } from '@/components/ui';
+import { Button, Card, PageHeader, ProgressRing, Modal, Input, Badge, SectionTitle } from '@/components/ui';
 
 export function DuroodPage() {
   const { session } = useAuth();
@@ -29,6 +38,12 @@ export function DuroodPage() {
   const [loading, setLoading] = useState(true);
   const [showCustom, setShowCustom] = useState(false);
   const [form, setForm] = useState({ name: '', arabic: '', goal: '100' });
+  const [editingDurood, setEditingDurood] = useState<DuroodType | null>(null);
+  const [editForm, setEditForm] = useState({ name: '', arabic: '', translation: '', goal: '100' });
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [confirmArchiveDurood, setConfirmArchiveDurood] = useState<DuroodType | null>(null);
+  const [archiving, setArchiving] = useState(false);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!session) return;
@@ -40,7 +55,8 @@ export function DuroodPage() {
       ]);
       if (typesRes.data) {
         setTypes(typesRes.data);
-        setSelected(typesRes.data[0] ?? null);
+        const visible = getVisibleItems(typesRes.data);
+        setSelected(visible[0] ?? null);
       }
       if (totalsRes.data) setTotals(totalsRes.data);
       if (favRes.data) {
@@ -169,14 +185,155 @@ export function DuroodPage() {
       .select()
       .single();
     if (error || !data) {
-      toast.error(handleSupabaseError(error, 'create Durood'));
+      if (error?.code === '23505') {
+        toast.error('You already have an item with this name (it may be archived).');
+      } else {
+        toast.error(handleSupabaseError(error, 'create Durood'));
+      }
       return;
     }
     setTypes((prev) => [...prev, data]);
+    setSelected(data);
     setShowCustom(false);
     setForm({ name: '', arabic: '', goal: '100' });
     toast.success('Durood added');
   }
+
+  function hasUnsavedCountFor(itemId: string): boolean {
+    return selected?.id === itemId && count > 0;
+  }
+
+  function openEditModal(t: DuroodType) {
+    if (hasUnsavedCountFor(t.id)) {
+      toast.error('Please save or reset your current count before editing this item.');
+      return;
+    }
+    setEditingDurood(t);
+    setEditForm({
+      name: t.name,
+      arabic: t.arabic ?? '',
+      translation: t.translation ?? '',
+      goal: String(t.daily_goal),
+    });
+  }
+
+  function openRemoveModal(t: DuroodType) {
+    if (hasUnsavedCountFor(t.id)) {
+      toast.error('Please save or reset your current count before removing this item.');
+      return;
+    }
+    setConfirmArchiveDurood(t);
+  }
+
+  async function saveEditDurood() {
+    if (!editingDurood || savingEdit) return;
+    const check = validateCustomTypeForm({
+      name: editForm.name,
+      countValue: editForm.goal,
+      countLabel: 'Daily goal',
+    });
+    if (!check.ok) {
+      toast.error(check.error);
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      const { data, error } = await supabase
+        .from('durood_types')
+        .update({
+          name: check.name,
+          arabic: editForm.arabic.trim() || null,
+          translation: editForm.translation.trim() || null,
+          daily_goal: check.countValue,
+        })
+        .eq('id', editingDurood.id)
+        .select()
+        .single();
+
+      if (error || !data) {
+        if (error?.code === '23505') {
+          toast.error('You already have an item with this name (it may be archived).');
+        } else {
+          toast.error(handleSupabaseError(error, 'update Durood'));
+        }
+        return;
+      }
+
+      setTypes((prev) => prev.map((t) => (t.id === data.id ? data : t)));
+      if (selected?.id === data.id) {
+        setSelected(data);
+      }
+      setEditingDurood(null);
+      toast.success('Durood updated');
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function archiveDurood() {
+    if (!confirmArchiveDurood || archiving) return;
+    if (hasUnsavedCountFor(confirmArchiveDurood.id)) {
+      toast.error('Please save or reset your current count before removing this item.');
+      return;
+    }
+    setArchiving(true);
+    try {
+      const { data, error } = await supabase
+        .from('durood_types')
+        .update(buildArchivePayload())
+        .eq('id', confirmArchiveDurood.id)
+        .select()
+        .single();
+
+      if (error || !data) {
+        toast.error(handleSupabaseError(error, 'remove Durood'));
+        return;
+      }
+
+      const nextTypes = types.map((t) => (t.id === data.id ? data : t));
+      setTypes(nextTypes);
+      if (selected?.id === data.id) {
+        setSelected(pickNextAvailableItem(nextTypes, data.id));
+        setCount(0);
+        setSessionStartedAt(null);
+        setClientId(null);
+      }
+      setConfirmArchiveDurood(null);
+      toast.success('Durood hidden; past counts are kept');
+    } finally {
+      setArchiving(false);
+    }
+  }
+
+  async function restoreDurood(t: DuroodType) {
+    if (restoringId) return;
+    setRestoringId(t.id);
+    try {
+      const { data, error } = await supabase
+        .from('durood_types')
+        .update(buildRestorePayload())
+        .eq('id', t.id)
+        .select()
+        .single();
+
+      if (error || !data) {
+        toast.error(handleSupabaseError(error, 'restore Durood'));
+        return;
+      }
+
+      setTypes((prev) => prev.map((item) => (item.id === data.id ? data : item)));
+      toast.success('Durood restored');
+    } finally {
+      setRestoringId(null);
+    }
+  }
+
+  const visibleTypes = useMemo(() => getVisibleItems(types), [types]);
+  const archivedTypes = useMemo(
+    () => getArchivedCustomItems(types, session?.user.id),
+    [types, session?.user.id],
+  );
 
   if (loading) return null;
 
@@ -189,8 +346,9 @@ export function DuroodPage() {
       />
 
       <div className="mb-8 grid gap-3 sm:grid-cols-2">
-        {types.map((t) => {
+        {visibleTypes.map((t) => {
           const tToday = totals.find((h) => h.type_id === t.id && h.total_date === today)?.total ?? 0;
+          const canManage = canManageCustomType(t, session?.user.id);
           return (
             <Card
               key={t.id}
@@ -209,16 +367,44 @@ export function DuroodPage() {
                     {tToday} today · goal {t.daily_goal}
                   </p>
                 </div>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleFavourite(t);
-                  }}
-                  className={favourites.has(t.id) ? 'text-noor-gold' : 'text-noor-ink-secondary/40 hover:text-noor-gold/60'}
-                  aria-label="Favourite"
-                >
-                  <Heart className={`h-4 w-4 ${favourites.has(t.id) ? 'fill-noor-gold' : ''}`} />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {canManage && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditModal(t);
+                        }}
+                        className="rounded p-1 text-noor-ink-secondary/60 transition-colors hover:text-noor-gold-light"
+                        aria-label={`Edit ${t.name}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openRemoveModal(t);
+                        }}
+                        className="rounded p-1 text-noor-ink-secondary/60 transition-colors hover:text-noor-error"
+                        aria-label={`Remove ${t.name}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  )}
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleFavourite(t);
+                    }}
+                    className={favourites.has(t.id) ? 'text-noor-gold' : 'text-noor-ink-secondary/40 hover:text-noor-gold/60'}
+                    aria-label="Favourite"
+                  >
+                    <Heart className={`h-4 w-4 ${favourites.has(t.id) ? 'fill-noor-gold' : ''}`} />
+                  </button>
+                </div>
               </div>
               {t.arabic?.trim() && t.arabic.trim() !== t.name && (
                 <p className="mt-2 truncate text-right font-arabic text-base text-noor-gold-light/80" dir="rtl">
@@ -305,12 +491,88 @@ export function DuroodPage() {
         </div>
       )}
 
+      {archivedTypes.length > 0 && (
+        <div className="mt-8">
+          <SectionTitle>Archived</SectionTitle>
+          <div className="space-y-2">
+            {archivedTypes.map((t) => (
+              <Card key={t.id} className="flex items-center justify-between py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-noor-ink-primary">{t.name}</p>
+                  <p className="text-xs text-noor-ink-secondary">Daily goal {t.daily_goal}</p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={restoringId === t.id}
+                  onClick={() => restoreDurood(t)}
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  {restoringId === t.id ? 'Restoring…' : 'Restore'}
+                </Button>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
       <Modal open={showCustom} onClose={() => setShowCustom(false)} title="Add custom Durood">
         <div className="space-y-4">
           <Input label="Name" value={form.name} onChange={(v) => setForm({ ...form, name: v })} placeholder="e.g. Durood Tunajjina" />
           <Input label="Arabic text (optional)" value={form.arabic} onChange={(v) => setForm({ ...form, arabic: v })} />
           <Input label="Daily goal" type="text" value={form.goal} onChange={(v) => setForm({ ...form, goal: v })} placeholder="e.g. 100" />
           <Button fullWidth onClick={addCustom} disabled={!form.name.trim()}>Add Durood</Button>
+        </div>
+      </Modal>
+
+      <Modal open={Boolean(editingDurood)} onClose={() => !savingEdit && setEditingDurood(null)} title="Edit custom Durood">
+        <div className="space-y-4">
+          <Input
+            label="Name"
+            value={editForm.name}
+            onChange={(v) => setEditForm({ ...editForm, name: v })}
+            placeholder="e.g. Durood Tunajjina"
+          />
+          <Input
+            label="Arabic text (optional)"
+            value={editForm.arabic}
+            onChange={(v) => setEditForm({ ...editForm, arabic: v })}
+          />
+          <Input
+            label="Translation (optional)"
+            value={editForm.translation}
+            onChange={(v) => setEditForm({ ...editForm, translation: v })}
+          />
+          <Input
+            label="Daily goal"
+            type="text"
+            value={editForm.goal}
+            onChange={(v) => setEditForm({ ...editForm, goal: v })}
+            placeholder="e.g. 100"
+          />
+          <Button fullWidth onClick={saveEditDurood} disabled={savingEdit || !editForm.name.trim()}>
+            {savingEdit ? 'Saving…' : 'Save changes'}
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(confirmArchiveDurood)}
+        onClose={() => !archiving && setConfirmArchiveDurood(null)}
+        title="Remove custom Durood"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-noor-ink-secondary">
+            <span className="font-semibold text-noor-ink-primary">{confirmArchiveDurood?.name}</span> will be hidden and past counts are kept.
+          </p>
+          <div className="flex gap-3">
+            <Button variant="outline" fullWidth disabled={archiving} onClick={() => setConfirmArchiveDurood(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" fullWidth disabled={archiving} onClick={archiveDurood}>
+              {archiving ? 'Removing…' : 'Remove'}
+            </Button>
+          </div>
         </div>
       </Modal>
     </div>
