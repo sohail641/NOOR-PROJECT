@@ -5,8 +5,12 @@ import { supabase } from '@/lib/supabase';
 import { handleSupabaseError } from '@/lib/errors';
 import { useAuth } from '@/lib/auth';
 import type { TahajjudRecord, TahajjudReminder } from '@/lib/types';
-import { computeTahajjudWindow, formatPrayerTime } from '@/lib/prayer';
-import { parseLocalDate, toLocalDateStr } from '@/lib/date';
+import {
+  computePrayerTimesForLocalDate,
+  formatPrayerTime,
+  getNightWindow,
+} from '@/lib/prayer';
+import { parseLocalDate, shiftLocalDate, toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
 import { Button, Card, PageHeader, SectionTitle, Badge, EmptyState } from '@/components/ui';
 
@@ -16,6 +20,12 @@ export function TahajjudPage() {
   const [records, setRecords] = useState<TahajjudRecord[]>([]);
   const [reminder, setReminder] = useState<TahajjudReminder | null>(null);
   const [loading, setLoading] = useState(true);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(t);
+  }, []);
 
   useEffect(() => {
     if (!session) return;
@@ -30,16 +40,32 @@ export function TahajjudPage() {
     })();
   }, [session]);
 
-  const today = toLocalDateStr(new Date(), settings.timezone);
+  const today = toLocalDateStr(now, settings.timezone);
   const todayRecord = records.find((r) => r.record_date === today) ?? null;
 
   const night = useMemo(() => {
-    return computeTahajjudWindow(new Date(), settings.latitude, settings.longitude, {
+    const opts = {
       calculationMethod: settings.calculation_method,
       asrMadhab: settings.asr_madhab,
       timeZone: settings.timezone,
+    };
+    const todayTimes = computePrayerTimesForLocalDate(today, settings.latitude, settings.longitude, opts);
+    const yesterdayTimes = computePrayerTimesForLocalDate(
+      shiftLocalDate(today, -1),
+      settings.latitude,
+      settings.longitude,
+      opts,
+    );
+    const tomorrowTimes = computePrayerTimesForLocalDate(
+      shiftLocalDate(today, 1),
+      settings.latitude,
+      settings.longitude,
+      opts,
+    );
+    return getNightWindow(now, yesterdayTimes, todayTimes, tomorrowTimes, {
+      timeZone: settings.timezone,
     });
-  }, [settings]);
+  }, [now, today, settings]);
 
   async function upsertRecord(patch: Partial<TahajjudRecord>) {
     const payload = {
@@ -83,38 +109,74 @@ export function TahajjudPage() {
       <PageHeader title="Tahajjud" subtitle="The night prayer — a private appointment." />
 
       {/* Night timeline */}
-      <Card className="mb-8">
-        <div className="mb-4 flex items-center gap-2">
-          <MoonStar className="h-5 w-5 text-noor-gold" />
-          <h2 className="font-bold text-noor-ink-primary">Tonight's window</h2>
+      <Card className="mb-8 overflow-hidden">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <MoonStar className="h-5 w-5 text-noor-gold" />
+            <h2 className="font-bold text-noor-ink-primary">Tonight's window</h2>
+          </div>
+          {night.isInsideWindow && (
+            <Badge tone="gold">Active now</Badge>
+          )}
         </div>
-        <div className="relative mt-8 mb-12">
-          <div className="absolute top-0 h-1 w-full rounded-full bg-noor-border" />
-          <div
-            className="absolute top-0 h-1 rounded-full bg-gradient-to-r from-noor-gold-dark via-noor-gold to-noor-gold-light"
-            style={{
-              left: `${(night.nightStart / (24 * 60)) * 100}%`,
-              width: `${((night.lastThirdStart - night.nightStart + 24 * 60) % (24 * 60) / (24 * 60)) * 100}%`,
-            }}
-          />
-          {[
-            { label: 'Maghrib', minutes: night.nightStart, formatted: formatPrayerTime(night.maghribTime) },
-            { label: 'Midnight', minutes: night.midnight, formatted: formatPrayerTime(night.midnightTime) },
-            { label: 'Last third begins', minutes: night.lastThirdStart, formatted: formatPrayerTime(night.lastThirdTime) },
-            { label: 'Fajr', minutes: night.fajrEnd, formatted: formatPrayerTime(night.fajrTime) },
-          ].map(({ label, minutes, formatted }) => {
-            const pct = (minutes / (24 * 60)) * 100;
-            return (
-              <div key={label} className="absolute top-[-22px] -translate-x-1/2 text-center" style={{ left: `${pct}%` }}>
-                <div className="mx-auto h-3 w-3 rounded-full border-2 border-noor-gold bg-noor-background" />
-                <p className="mt-1 whitespace-nowrap text-[10px] text-noor-ink-secondary">{label}</p>
-                <p className="whitespace-nowrap text-[10px] font-semibold text-noor-gold-light">
-                  {formatted}
-                </p>
+        {(() => {
+          const span = night.end - night.start;
+          const clampPct = (val: number) =>
+            Math.min(100, Math.max(0, span > 0 ? ((val - night.start) / span) * 100 : 0));
+          const markers = [
+            { label: 'Maghrib', pct: clampPct(night.start), formatted: formatPrayerTime(night.startTime) },
+            { label: 'Midnight', pct: clampPct(night.midnight), formatted: formatPrayerTime(night.midnightTime) },
+            { label: 'Last third', pct: clampPct(night.lastThirdStart), formatted: formatPrayerTime(night.lastThirdTime) },
+            { label: 'Fajr', pct: clampPct(night.end), formatted: formatPrayerTime(night.endTime) },
+          ];
+          const progressPct = Math.min(100, Math.max(0, night.progress * 100));
+
+          return (
+            <div className="mt-4">
+              {/* Track + progress bar + dots */}
+              <div className="relative flex h-5 items-center px-1.5">
+                <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-noor-border">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-noor-gold-dark via-noor-gold to-noor-gold-light transition-all"
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                {markers.map((m) => (
+                  <div
+                    key={m.label}
+                    className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-noor-gold bg-noor-background"
+                    style={{ left: `${m.pct}%` }}
+                  />
+                ))}
+                {night.isInsideWindow && (
+                  <div
+                    title="Now"
+                    className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-noor-ink-primary bg-noor-gold-light shadow-[0_0_8px_rgba(212,175,55,0.85)]"
+                    style={{ left: `${progressPct}%` }}
+                  />
+                )}
               </div>
-            );
-          })}
-        </div>
+
+              {/* Labels below the track — 2x2 on mobile (360px), 4-across on sm+ */}
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {markers.map((m) => (
+                  <div
+                    key={m.label}
+                    className="rounded-lg border border-noor-border/60 bg-noor-background/40 px-3 py-2"
+                  >
+                    <p className="text-[11px] text-noor-ink-secondary">{m.label}</p>
+                    <p className="mt-0.5 text-xs font-semibold text-noor-gold-light">{m.formatted}</p>
+                  </div>
+                ))}
+              </div>
+              {night.isInsideWindow && (
+                <p className="mt-3 text-xs text-noor-ink-secondary">
+                  Now is inside tonight&apos;s window ({Math.round(progressPct)}% elapsed)
+                </p>
+              )}
+            </div>
+          );
+        })()}
       </Card>
 
       {/* Today */}

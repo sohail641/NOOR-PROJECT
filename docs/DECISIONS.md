@@ -67,3 +67,9 @@
    - In `src/lib/prayer.ts`, `getPrayerState` treats the Isha prayer window as lasting until the next Fajr (default `'fajr'`), including after midnight before today's Fajr (where `currentStartedAt` is yesterday's Isha and `currentEndsAt` is today's Fajr).
    - An alternative `'midnight'` rule option is typed in `IshaEndRule` but intentionally left unimplemented.
    - **Assumption pending scholar review:** Whether to treat Isha's preferred/end boundary as Islamic midnight or next Fajr depends on madhab and scholarly guidance; NOOR keeps `'fajr'` as a single named constant pending review.
+
+## M2h: Tahajjud Night Window (`fix/m2h-tahajjud-timeline`)
+
+1. **Night Window Definition (`NIGHT_WINDOW_BOUNDARIES = { start: 'maghrib', end: 'fajr' }`):**
+   - `getNightWindow` in `src/lib/prayer.ts` defines the night window as **Maghrib to Fajr**, with `midnight = start + (end - start) / 2` and `lastThirdStart = end - (end - start) / 3`.
+   - **Assumption pending scholar review:** Defining night boundaries from Maghrib to Fajr (specifically Fajr Sadiq rather than sunrise) follows the standard juristic night definition; kept as a single named constant pending review.

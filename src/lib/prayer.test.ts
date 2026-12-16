@@ -3,6 +3,7 @@ import {
   computePrayerTimes,
   computeTahajjudWindow,
   getCalculationParameters,
+  getNightWindow,
   getPrayerState,
   type PrayerTimes,
 } from './prayer';
@@ -266,5 +267,108 @@ describe('getPrayerState', () => {
     expect(s.currentStartedAt).toBe(today.isha);
     expect(s.currentEndsAt).toBe(tomorrow.fajr);
     expect(s.remainingMinutes).toBe(5 * 60 + 15);
+  });
+});
+
+describe('getNightWindow', () => {
+  const yesterday: PrayerTimes = {
+    fajr: '05:10',
+    sunrise: '06:35',
+    dhuhr: '12:10',
+    asr: '15:15',
+    maghrib: '17:20',
+    isha: '18:40',
+  };
+  const today: PrayerTimes = {
+    fajr: '05:12',
+    sunrise: '06:36',
+    dhuhr: '12:11',
+    asr: '15:16',
+    maghrib: '17:21',
+    isha: '18:42',
+  };
+  const tomorrow: PrayerTimes = {
+    fajr: '05:14',
+    sunrise: '06:37',
+    dhuhr: '12:12',
+    asr: '15:17',
+    maghrib: '17:22',
+    isha: '18:43',
+  };
+  const tz = 'Asia/Kolkata';
+
+  function at(hhmm: string): Date {
+    return new Date(`2026-12-11T${hhmm}:00+05:30`);
+  }
+
+  function expectOrdered(w: ReturnType<typeof getNightWindow>) {
+    expect(w.start).toBeLessThan(w.midnight);
+    expect(w.midnight).toBeLessThan(w.lastThirdStart);
+    expect(w.lastThirdStart).toBeLessThan(w.end);
+    expect(w.progress).toBeGreaterThanOrEqual(0);
+    expect(w.progress).toBeLessThanOrEqual(1);
+  }
+
+  it('8:00 PM uses tonight window (today Maghrib -> tomorrow Fajr)', () => {
+    const w = getNightWindow(at('20:00'), yesterday, today, tomorrow, { timeZone: tz });
+    expectOrdered(w);
+    expect(w.startTime).toBe(today.maghrib);
+    expect(w.endTime).toBe(tomorrow.fajr);
+    expect(w.isInsideWindow).toBe(true);
+    expect(w.progress).toBeGreaterThan(0);
+    expect(w.progress).toBeLessThan(1);
+  });
+
+  it('at exactly Maghrib starts at progress 0 inside the window', () => {
+    const w = getNightWindow(at('17:21'), yesterday, today, tomorrow, { timeZone: tz });
+    expectOrdered(w);
+    expect(w.startTime).toBe(today.maghrib);
+    expect(w.endTime).toBe(tomorrow.fajr);
+    expect(w.progress).toBe(0);
+    expect(w.isInsideWindow).toBe(true);
+  });
+
+  it('at midnight (00:00) uses yesterday Maghrib -> today Fajr', () => {
+    const w = getNightWindow(at('00:00'), yesterday, today, tomorrow, { timeZone: tz });
+    expectOrdered(w);
+    expect(w.startTime).toBe(yesterday.maghrib);
+    expect(w.endTime).toBe(today.fajr);
+    expect(w.isInsideWindow).toBe(true);
+    expect(w.progress).toBeGreaterThan(0.5);
+  });
+
+  it('at 1:37 AM uses yesterday Maghrib -> today Fajr', () => {
+    const w = getNightWindow(at('01:37'), yesterday, today, tomorrow, { timeZone: tz });
+    expectOrdered(w);
+    expect(w.startTime).toBe(yesterday.maghrib);
+    expect(w.endTime).toBe(today.fajr);
+    expect(w.isInsideWindow).toBe(true);
+    expect(w.progress).toBeGreaterThan(0.5);
+  });
+
+  it('at 2:00 AM window starts at yesterday Maghrib', () => {
+    const w = getNightWindow(at('02:00'), yesterday, today, tomorrow, { timeZone: tz });
+    expectOrdered(w);
+    expect(w.startTime).toBe(yesterday.maghrib);
+    expect(w.endTime).toBe(today.fajr);
+    expect(w.isInsideWindow).toBe(true);
+  });
+
+  it('at exactly Fajr switches to tonight window with progress 0', () => {
+    const w = getNightWindow(at('05:12'), yesterday, today, tomorrow, { timeZone: tz });
+    expectOrdered(w);
+    expect(w.startTime).toBe(today.maghrib);
+    expect(w.endTime).toBe(tomorrow.fajr);
+    expect(w.progress).toBe(0);
+    expect(w.isInsideWindow).toBe(false);
+  });
+
+  it('mid-day after Fajr uses tonight window with progress 0', () => {
+    const w = getNightWindow(at('13:00'), yesterday, today, tomorrow, { timeZone: tz });
+    expectOrdered(w);
+    expect(w.startTime).toBe(today.maghrib);
+    expect(w.endTime).toBe(tomorrow.fajr);
+    expect(w.progress).toBe(0);
+    expect(w.isInsideWindow).toBe(false);
   });
 });

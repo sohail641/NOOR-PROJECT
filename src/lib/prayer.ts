@@ -431,3 +431,74 @@ export function minutesToHHMM(total: number): string {
   const t = ((total % 1440) + 1440) % 1440;
   return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 }
+
+/**
+ * Named constant defining the night prayer window boundaries (Maghrib to Fajr).
+ * Documented in `docs/DECISIONS.md` as an assumption pending scholar review.
+ */
+export const NIGHT_WINDOW_BOUNDARIES = {
+  start: 'maghrib',
+  end: 'fajr',
+} as const;
+
+export interface NightWindow {
+  start: number;
+  midnight: number;
+  lastThirdStart: number;
+  end: number;
+  progress: number;
+  isInsideWindow: boolean;
+  startTime: string;
+  midnightTime: string;
+  lastThirdTime: string;
+  endTime: string;
+}
+
+/**
+ * Pure function computing the night window (Maghrib to Fajr) and progress.
+ * - If `now` is before today's Fajr: window is yesterday's Maghrib -> today's Fajr.
+ * - Otherwise: window is today's Maghrib -> tomorrow's Fajr.
+ * Does not call `Date.now()`; `now` is always passed in by the caller.
+ */
+export function getNightWindow(
+  now: Date,
+  yesterday: PrayerTimes,
+  today: PrayerTimes,
+  tomorrow: PrayerTimes,
+  options?: { timeZone?: string | null },
+): NightWindow {
+  const nowMin = options?.timeZone
+    ? currentMinutesInZone(now, options.timeZone)
+    : now.getHours() * 60 + now.getMinutes();
+
+  const todayFajrMin = hhmmToMinutes(today.fajr);
+  const isBeforeFajr = nowMin < todayFajrMin;
+
+  const start = isBeforeFajr
+    ? hhmmToMinutes(yesterday.maghrib)
+    : hhmmToMinutes(today.maghrib);
+  const end =
+    (isBeforeFajr ? todayFajrMin : hhmmToMinutes(tomorrow.fajr)) + 24 * 60;
+
+  const duration = end - start;
+  const midnight = start + duration / 2;
+  const lastThirdStart = end - duration / 3;
+
+  const nowContinuous = isBeforeFajr ? nowMin + 24 * 60 : nowMin;
+  const rawProgress = duration > 0 ? (nowContinuous - start) / duration : 0;
+  const progress = Math.min(1, Math.max(0, rawProgress));
+  const isInsideWindow = nowContinuous >= start && nowContinuous <= end;
+
+  return {
+    start,
+    midnight,
+    lastThirdStart,
+    end,
+    progress,
+    isInsideWindow,
+    startTime: isBeforeFajr ? yesterday.maghrib : today.maghrib,
+    midnightTime: minutesToHHMM(Math.round(midnight)),
+    lastThirdTime: minutesToHHMM(Math.round(lastThirdStart)),
+    endTime: isBeforeFajr ? today.fajr : tomorrow.fajr,
+  };
+}
