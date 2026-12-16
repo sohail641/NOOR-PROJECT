@@ -1,7 +1,7 @@
 # NOOR — Project Status
 
-**Current Branch:** `fix/m2e-save-errors`  
-**Latest Milestone:** Milestone M2e — Save Error Fixes & Nullable `durood_types.arabic`  
+**Current Branch:** `feat/m3-safe-saves`  
+**Latest Milestone:** Milestone M3 — Atomic & Idempotent Session Saves  
 **Working Directory:** `D:\projects\noor`
 
 ## Completed in Milestone M1
@@ -17,7 +17,8 @@
 
 ## Database Status
 
-- Applied all 10 migrations to Supabase project **`NOOR`** (`dmvsdsffwdylhcctzhlg`) on `2026-12-11` (remote versions `20261211125603` through `20261211150143`, including `durood_arabic_optional`).
+- Applied all 11 migrations to Supabase project **`NOOR`** (`dmvsdsffwdylhcctzhlg`) through `2026-12-16` (latest remote version `20261216133335` `atomic_session_saves`).
+- `tasbeeh_sessions` and `durood_sessions` now have nullable `client_id` + partial unique indexes (`uq_tasbeeh_sessions_user_client_id`, `uq_durood_sessions_user_client_id`) and atomic `SECURITY INVOKER` RPCs (`save_tasbeeh_session`, `save_durood_session`) callable by `authenticated` only.
 - Both `tasbeeh_types.arabic` and `durood_types.arabic` are nullable (`is_nullable = YES`).
 - Renamed local migration files in `supabase/migrations/` with `git mv` so prefixes match the remote versions recorded in `docs/DECISIONS.md`.
 - All 22 tables exist in `public` with `rls_enabled = true`; `anon`/`PUBLIC` have 0 grants; `authenticated` has 0 `TRUNCATE`/`REFERENCES`/`TRIGGER` privileges; `islamic_content` grants `SELECT` only to `authenticated`.

@@ -73,3 +73,11 @@
 1. **Night Window Definition (`NIGHT_WINDOW_BOUNDARIES = { start: 'maghrib', end: 'fajr' }`):**
    - `getNightWindow` in `src/lib/prayer.ts` defines the night window as **Maghrib to Fajr**, with `midnight = start + (end - start) / 2` and `lastThirdStart = end - (end - start) / 3`.
    - **Assumption pending scholar review:** Defining night boundaries from Maghrib to Fajr (specifically Fajr Sadiq rather than sunrise) follows the standard juristic night definition; kept as a single named constant pending review.
+
+## M3: Atomic & Idempotent Session Saves (`feat/m3-safe-saves`)
+
+1. **Atomic RPCs (`20261216133335_atomic_session_saves.sql`):**
+   - Added nullable `client_id uuid` to `public.tasbeeh_sessions` and `public.durood_sessions` with partial unique indexes `WHERE client_id IS NOT NULL` on `(user_id, client_id)`.
+   - Added `SECURITY INVOKER` (`SET search_path = ''`) functions `public.save_tasbeeh_session(...)` and `public.save_durood_session(...)` that derive `user_id` from `auth.uid()`, insert the session (`ON CONFLICT DO NOTHING`), and update the daily total only when a new session row is inserted.
+   - Revoked `EXECUTE` from `PUBLIC` and `anon`; granted `EXECUTE` to `authenticated` only.
+   - Remote version recorded on `NOOR` (`dmvsdsffwdylhcctzhlg`): `20261216133335` (`atomic_session_saves`).
