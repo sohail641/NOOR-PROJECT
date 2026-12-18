@@ -90,3 +90,10 @@
 2. **Block Hard Deletes (`20261216185315_types_no_delete.sql`):**
    - Drops the `DELETE` RLS policies and revokes `DELETE` from `authenticated` on `public.tasbeeh_types` and `public.durood_types`.
    - Remote version recorded on `NOOR` (`dmvsdsffwdylhcctzhlg`): `20261216185315` (`types_no_delete`).
+
+## UI Redesign (`feat/figma-ui-redesign`)
+
+1. **Palette Change (Cream, Brown, Green, and Orange replacing Black & Gold):**
+   - The warm cream/parchment (`#F4EFE1` / `#FFFDFA`), espresso brown (`#473C33`), olive green (`#ABC270` / `#B0C972`), and warm amber/terracotta (`#FEC868` / `#FDA769` / `#B56E3B`) palette replaces the earlier `#080808` black and `#C6A15B` gold dark-mode design **on purpose**, following the NOOR Figma design system while keeping all Supabase queries, auth, RLS, and pure calculations unchanged.
+   - `index.html` (`<meta name="theme-color" content="#F4EFE1" />`) and `public/favicon.svg` (`#473C33`, `#645447`, `#FEC868`, `#ABC270`) were updated to match the new palette.
+   - Full color tokens, contrast ratios, typography, spacing, and component inventory are documented in `docs/DESIGN_SYSTEM.md`.

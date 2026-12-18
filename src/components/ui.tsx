@@ -22,16 +22,16 @@ export function Button({
   fullWidth,
 }: ButtonProps) {
   const base =
-    'inline-flex items-center justify-center gap-2 rounded-[7px] font-semibold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-noor-olive/70 disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98]';
+    'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] font-semibold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-noor-olive/70 disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98]';
   const variants = {
-    gold: 'bg-noor-amber border border-noor-amber text-noor-ink-primary shadow-sm hover:bg-[#473C33] hover:border-[#473C33] hover:text-[#FEC868]',
+    gold: 'bg-noor-amber border border-noor-amber text-noor-ink-deep shadow-sm hover:bg-noor-sidebar hover:border-noor-sidebar hover:text-noor-amber',
     outline:
-      'border border-noor-border bg-noor-card text-noor-ink-primary hover:bg-[#ECF0DB] hover:border-[#8AA44C]',
+      'border border-noor-border bg-noor-card text-noor-ink-primary hover:bg-noor-olive-soft hover:border-noor-olive-dark',
     ghost: 'text-noor-ink-secondary hover:text-noor-ink-primary hover:bg-noor-ink-primary/8',
     danger: 'bg-noor-error/10 text-noor-error border border-noor-error/30 hover:bg-noor-error hover:text-white',
   };
   const sizes = {
-    sm: 'px-3 py-1.5 text-xs',
+    sm: 'px-3.5 py-2 text-xs',
     md: 'px-4 py-2.5 text-sm',
     lg: 'px-6 py-3 text-base',
   };
@@ -57,7 +57,7 @@ export function Card({ children, className = '', onClick }: CardProps) {
   return (
     <div
       onClick={onClick}
-      className={`rounded-[20px] border border-[#FDA769]/70 bg-noor-card p-5 shadow-[0_4px_14px_rgba(71,60,51,0.06)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[#FDA769] hover:shadow-[0_10px_24px_rgba(71,60,51,0.10)] ${
+      className={`rounded-[20px] border border-noor-border-accent/85 bg-noor-card p-5 shadow-card transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-noor-border-accent hover:shadow-card-hover ${
         onClick ? 'group cursor-pointer hover:bg-noor-card-hover' : ''
       } ${className}`}
     >

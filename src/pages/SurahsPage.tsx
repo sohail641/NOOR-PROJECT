@@ -8,20 +8,7 @@ import { toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
 import type { SurahReminder, SurahReadingEntry } from '@/lib/types';
 import { Button, Card, PageHeader, SectionTitle, Badge } from '@/components/ui';
-
-interface SurahInfo {
-  number: 56 | 67;
-  name: string;
-  arabicName: string;
-  ayat: number;
-  meaning: string;
-  defaultTime: string;
-}
-
-const SURAHS: SurahInfo[] = [
-  { number: 67, name: 'Al-Mulk', arabicName: 'سُورَةُ الْمُلْك', ayat: 30, meaning: 'The Sovereignty', defaultTime: '22:00' },
-  { number: 56, name: "Al-Waqi'ah", arabicName: "سُورَةُ الْوَاقِعَة", ayat: 96, meaning: 'The Inevitable Event', defaultTime: '19:30' },
-];
+import { SURAHS, type SurahInfo } from '@/components/surahCatalog';
 
 export function SurahsPage() {
   const { session } = useAuth();

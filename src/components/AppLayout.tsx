@@ -60,10 +60,10 @@ function SidebarNavItem({
       end={end}
       onClick={onClick}
       className={({ isActive }) =>
-        `group flex w-full items-center gap-[11px] rounded-full px-[14px] py-[7.5px] text-[13px] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] active:border-[#ABC270] active:bg-[#ABC270] active:text-[#473C33] ${
+        `group flex min-h-[44px] w-full items-center gap-[11px] rounded-full px-[14px] py-[8px] text-[13px] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.97] active:border-noor-olive active:bg-noor-olive active:text-noor-ink-primary ${
           isActive
-            ? 'border border-[#ABC270] bg-[#ABC270] font-semibold text-[#473C33] shadow-[0_2px_8px_rgba(0,0,0,0.14)]'
-            : 'border border-transparent font-medium text-[#E0D0BA] hover:border-[#FDA769] hover:bg-[#FDA769] hover:text-[#473C33] hover:shadow-[0_4px_12px_rgba(253,167,105,0.25)]'
+            ? 'border border-noor-olive bg-noor-olive font-semibold text-noor-ink-primary shadow-[0_2px_8px_rgba(0,0,0,0.14)]'
+            : 'border border-transparent font-medium text-noor-sidebar-muted hover:border-noor-amber-terracotta hover:bg-noor-amber-terracotta hover:text-noor-ink-primary hover:shadow-[0_4px_12px_rgba(253,167,105,0.25)]'
         }`
       }
     >
@@ -169,20 +169,20 @@ export function AppLayout() {
 
         {/* Private workspace status footer */}
         <div className="pt-4">
-          <div className="mb-[11px] h-px w-full bg-[#645447]" />
+          <div className="mb-[11px] h-px w-full bg-noor-sidebar-border" />
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-[10px]">
               <div className="flex h-[35px] w-[35px] shrink-0 items-center justify-center rounded-[7px] bg-white/[0.06]">
                 <img src="/assets/icons/lock.svg" alt="" width={17} height={17} className="h-[17px] w-[17px]" />
               </div>
               <div className="leading-tight">
-                <p className="text-[12px] font-semibold text-[#FBF4E6]">Private workspace</p>
-                <p className="mt-0.5 text-[10px] text-[#E0D0BA]/80">Only visible to you</p>
+                <p className="text-[12px] font-semibold text-noor-sidebar-light">Private workspace</p>
+                <p className="mt-0.5 text-[10px] text-noor-sidebar-muted">Only visible to you</p>
               </div>
             </div>
             <button
               onClick={handleSignOut}
-              className="rounded-[6px] p-1.5 text-[#E0D0BA] transition-colors duration-150 hover:bg-white/[0.08] hover:text-[#FEC868]"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] text-noor-sidebar-muted transition-colors duration-150 hover:bg-white/[0.08] hover:text-noor-amber"
               aria-label="Sign out"
               title="Sign out"
             >
@@ -193,8 +193,8 @@ export function AppLayout() {
       </aside>
 
       {/* Mobile Header */}
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[#DDD0BA] bg-[#FCF8EE] px-[20px] py-[14px] lg:hidden">
-        <Link to="/" className="flex items-center gap-[9px]">
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-noor-border bg-noor-surface px-[20px] py-[10px] lg:hidden">
+        <Link to="/" className="flex min-h-[44px] items-center gap-[9px]">
           <img
             src="/assets/noor-brand-mark.svg"
             alt="NOOR"
@@ -202,13 +202,13 @@ export function AppLayout() {
             height={25}
             className="h-[25px] w-[25px] shrink-0 brightness-[0.3] saturate-0"
           />
-          <span className="font-fraunces text-[20px] font-bold leading-[23px] tracking-[4px] text-[#473C33]">
+          <span className="font-fraunces text-[20px] font-bold leading-[23px] tracking-[4px] text-noor-ink-primary">
             NOOR
           </span>
         </Link>
         <button
           onClick={() => setMobileMenuOpen(true)}
-          className="rounded-[6px] border border-[#DDD0BA] p-[8px] transition-colors duration-150 hover:bg-[#F5F1E8]"
+          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-[8px] border border-noor-border transition-colors duration-150 hover:bg-noor-card-hover"
           aria-label="Open menu"
         >
           <img src="/assets/icons/menu.svg" alt="" width={19} height={19} className="h-[19px] w-[19px]" />
@@ -218,15 +218,15 @@ export function AppLayout() {
       {/* Workspace Column */}
       <div className="min-h-screen lg:ml-[240px]">
         {/* Desktop 72px Top Bar */}
-        <header className="hidden h-[72px] items-center gap-[16px] border-b border-[#DDD0BA] bg-[#FCF8EE] px-[40px] py-[19px] lg:flex">
+        <header className="hidden h-[72px] items-center gap-[12px] border-b border-noor-border bg-noor-surface px-[40px] py-[14px] lg:flex">
           <div className="flex flex-1 items-center gap-[10px] text-[12px]">
-            <span className="text-[#635447]">Workspace</span>
-            <span className="text-[#806E57]">/</span>
-            <span className="font-medium text-[#473C33]">{pageTitle}</span>
+            <span className="text-noor-ink-secondary">Workspace</span>
+            <span className="text-noor-ink-slash">/</span>
+            <span className="font-medium text-noor-ink-primary">{pageTitle}</span>
           </div>
           <Link
             to="/settings"
-            className="flex items-center gap-[6px] text-[12px] font-medium text-[#473C33] transition-colors duration-150 hover:text-[#635447]"
+            className="flex min-h-[44px] items-center gap-[6px] rounded-[8px] px-2 text-[12px] font-medium text-noor-ink-primary transition-colors duration-150 hover:bg-noor-card-hover hover:text-noor-ink-secondary"
           >
             <img src="/assets/icons/pin.svg" alt="" width={16} height={16} className="h-[16px] w-[16px]" />
             <span>{locationLabel}</span>
@@ -234,7 +234,7 @@ export function AppLayout() {
           <Link
             to="/settings"
             aria-label="Notification & reminder settings"
-            className="flex h-[34px] w-[34px] items-center justify-center rounded-[6px] border border-[#DDD0BA] transition-colors duration-150 hover:bg-[#F5F1E8]"
+            className="flex h-[44px] w-[44px] items-center justify-center rounded-[8px] border border-noor-border transition-colors duration-150 hover:bg-noor-card-hover"
           >
             <img src="/assets/icons/bell.svg" alt="" width={16} height={16} className="h-[16px] w-[16px]" />
           </Link>
