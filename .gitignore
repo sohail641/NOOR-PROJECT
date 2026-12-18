@@ -25,3 +25,6 @@ dist-ssr
 # Environment files (keep the example)
 .env.*
 !.env.example
+
+# Design screenshots (reference only)
+design-reference/

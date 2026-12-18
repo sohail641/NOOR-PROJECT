@@ -270,37 +270,63 @@ export function QazaPage() {
 
   if (loading) return null;
 
+  const totalInitialEstimate = estimates.reduce((s, e) => s + e.estimated_outstanding, 0);
+
   return (
-    <div>
-      <PageHeader
-        title="Qaza Salah"
-        subtitle="Estimates are approximations — never silent facts. Adjust freely."
-        action={<Button onClick={() => setShowCalc(!showCalc)} variant={showCalc ? 'outline' : 'gold'}>{showCalc ? 'Close calculator' : 'Calculate estimates'}</Button>}
-      />
+    <div className="space-y-8">
+      <div>
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-noor-ink-secondary">
+          Worship / Prayer Records
+        </p>
+        <PageHeader
+          title="Qaza Salah"
+          subtitle="Estimates are approximations — never silent facts. Adjust freely."
+          action={
+            <Button onClick={() => setShowCalc(!showCalc)} variant={showCalc ? 'outline' : 'gold'}>
+              {showCalc ? 'Close calculator' : 'Calculate estimates'}
+            </Button>
+          }
+        />
+      </div>
 
       {/* Summary */}
-      <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-3">
-        <Card className="text-center">
-          <p className="text-3xl font-extrabold text-noor-gold-light">{totalRemaining.toLocaleString()}</p>
-          <p className="mt-1 text-xs text-noor-ink-secondary">Remaining (estimated)</p>
-        </Card>
-        <Card className="text-center">
-          <p className="text-3xl font-extrabold text-noor-success">{totalCompleted.toLocaleString()}</p>
-          <p className="mt-1 text-xs text-noor-ink-secondary">Completed</p>
-        </Card>
-        <Card className="text-center col-span-2 sm:col-span-1">
-          <p className="text-3xl font-extrabold text-noor-ink-primary">
-            {totalRemaining + totalCompleted > 0
-              ? `${Math.round((totalCompleted / (totalRemaining + totalCompleted)) * 100)}%`
-              : '—'}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <Card className="p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-noor-ink-secondary">
+            Estimated remaining
           </p>
-          <p className="mt-1 text-xs text-noor-ink-secondary">Progress</p>
+          <p className="mt-2 font-fraunces text-3xl font-bold text-noor-ink-primary">
+            {totalRemaining.toLocaleString()}
+          </p>
+          <p className="mt-1 text-xs text-noor-ink-secondary">Across 5 obligatory prayers</p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-noor-ink-secondary">
+            Verified completions
+          </p>
+          <p className="mt-2 font-fraunces text-3xl font-bold text-noor-olive-dark">
+            {totalCompleted.toLocaleString()}
+          </p>
+          <p className="mt-1 text-xs text-noor-ink-secondary">Logged Qaza prayers</p>
+        </Card>
+        <Card className="p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-noor-ink-secondary">
+            Initial estimate
+          </p>
+          <p className="mt-2 font-fraunces text-3xl font-bold text-noor-ink-primary">
+            {totalInitialEstimate.toLocaleString()}
+          </p>
+          <p className="mt-1 text-xs text-noor-ink-secondary">
+            {totalRemaining + totalCompleted > 0
+              ? `${Math.round((totalCompleted / (totalRemaining + totalCompleted)) * 100)}% completed`
+              : 'Set up calculator to begin'}
+          </p>
         </Card>
       </div>
 
       {/* Calculator */}
       {showCalc && (
-        <Card className="mb-8 border-noor-gold/30">
+        <Card className="border-noor-olive bg-noor-surface">
           <SectionTitle>Historical Qaza Calculator</SectionTitle>
           <div className="space-y-5">
             <div>
@@ -323,7 +349,7 @@ export function QazaPage() {
               </p>
               {OBLIGATORY_PRAYERS.map((p) => (
                 <div key={p} className="flex items-center gap-3">
-                  <label className="flex w-28 items-center gap-2 text-sm text-noor-ink-primary">
+                  <label className="group/chk flex w-28 cursor-pointer items-center gap-2.5 text-sm text-noor-ink-primary">
                     <input
                       type="checkbox"
                       checked={form.perPrayer[p].enabled}
@@ -333,9 +359,24 @@ export function QazaPage() {
                           perPrayer: { ...form.perPrayer, [p]: { ...form.perPrayer[p], enabled: e.target.checked } },
                         })
                       }
-                      className="h-4 w-4 accent-noor-gold"
+                      className="sr-only peer"
                     />
-                    {PRAYER_LABELS[p]}
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border border-noor-border bg-noor-card text-noor-ink-primary transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] peer-checked:border-noor-olive-dark peer-checked:bg-noor-olive peer-focus-visible:ring-2 peer-focus-visible:ring-noor-olive group-active/chk:scale-90">
+                      <svg
+                        width="11"
+                        height="11"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="3"
+                        className={`transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          form.perPrayer[p].enabled ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
+                        }`}
+                      >
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                    </span>
+                    <span>{PRAYER_LABELS[p]}</span>
                   </label>
                   <input
                     type="range"
@@ -348,7 +389,7 @@ export function QazaPage() {
                         perPrayer: { ...form.perPrayer, [p]: { ...form.perPrayer[p], freq: Number(e.target.value) } },
                       })
                     }
-                    className="flex-1 accent-noor-gold"
+                    className="flex-1 accent-noor-olive-dark"
                   />
                   <span className="w-24 text-right text-xs text-noor-ink-secondary">
                     {form.perPrayer[p].freq}/week
@@ -356,17 +397,32 @@ export function QazaPage() {
                 </div>
               ))}
             </div>
-            <label className="flex items-center gap-2 text-sm text-noor-ink-primary">
+            <label className="group/chk flex cursor-pointer items-center gap-2.5 text-sm text-noor-ink-primary">
               <input
                 type="checkbox"
                 checked={form.ramadan_excluded}
                 onChange={(e) => setForm({ ...form, ramadan_excluded: e.target.checked })}
-                className="h-4 w-4 accent-noor-gold"
+                className="sr-only peer"
               />
-              Exclude Ramadan days from the estimate
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border border-noor-border bg-noor-card text-noor-ink-primary transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] peer-checked:border-noor-olive-dark peer-checked:bg-noor-olive peer-focus-visible:ring-2 peer-focus-visible:ring-noor-olive group-active/chk:scale-90">
+                <svg
+                  width="11"
+                  height="11"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  className={`transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    form.ramadan_excluded ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
+                  }`}
+                >
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+              </span>
+              <span>Exclude Ramadan days from the estimate</span>
             </label>
             {previewResult && (
-              <div className="rounded-xl border border-noor-border bg-noor-background/50 p-4">
+              <div className="rounded-xl border border-noor-border bg-noor-card p-4">
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-noor-ink-secondary">
                   Preview totals to be saved
                 </p>
@@ -379,13 +435,28 @@ export function QazaPage() {
                   ))}
                 </div>
                 {previewTotal === 0 && (
-                  <label className="mt-3 flex items-start gap-2 rounded-lg border border-noor-warning/40 bg-noor-warning/10 p-3 text-xs text-noor-ink-primary">
+                  <label className="group/chk mt-3 flex cursor-pointer items-start gap-2.5 rounded-lg border border-noor-warning/40 bg-noor-warning/10 p-3 text-xs text-noor-ink-primary">
                     <input
                       type="checkbox"
                       checked={confirmZeroEstimate}
                       onChange={(e) => setConfirmZeroEstimate(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 accent-noor-gold"
+                      className="sr-only peer"
                     />
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border border-noor-border bg-noor-card text-noor-ink-primary transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] peer-checked:border-noor-olive-dark peer-checked:bg-noor-olive peer-focus-visible:ring-2 peer-focus-visible:ring-noor-olive group-active/chk:scale-90">
+                      <svg
+                        width="11"
+                        height="11"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="3"
+                        className={`transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                          confirmZeroEstimate ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
+                        }`}
+                      >
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                    </span>
                     <span>
                       The calculated total is 0 prayers. Check this box to confirm you want to save an all-zero estimate.
                     </span>
@@ -394,7 +465,7 @@ export function QazaPage() {
               </div>
             )}
             <Button onClick={saveEstimate} fullWidth>Save estimate</Button>
-            <p className="text-xs leading-relaxed text-noor-ink-secondary/70">
+            <p className="text-xs leading-relaxed text-noor-ink-secondary">
               These figures are personal estimates based on your own history. For religious rulings
               about making up missed prayers, please consult a qualified scholar.
             </p>
@@ -402,49 +473,75 @@ export function QazaPage() {
         </Card>
       )}
 
-      {/* Prayer-wise breakdown */}
-      <SectionTitle
-        action={
-          <div className="flex gap-2">
+      {/* Prayer breakdown */}
+      <Card className="overflow-hidden p-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-noor-border px-5 py-4">
+          <div>
+            <h2 className="font-fraunces text-lg font-semibold text-noor-ink-primary">Prayer breakdown</h2>
+            <p className="text-xs text-noor-ink-secondary">Track remaining, completed, and manual adjustments per prayer</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => setShowAdjust(true)}>
-              <SlidersHorizontal className="h-3.5 w-3.5" /> Adjust
+              <SlidersHorizontal className="h-3.5 w-3.5" /> Manual adjustment
             </Button>
             <Button size="sm" onClick={openCompletionModal}>
               Record completion
             </Button>
           </div>
-        }
-      >
-        Prayer-wise breakdown
-      </SectionTitle>
-      <div className="mb-8 space-y-3">
-        {rows.map(({ prayer, estimate, completed, adjusted, remaining }) => (
-          <Card key={prayer} className="flex items-center justify-between">
-            <div>
-              <p className="font-semibold text-noor-ink-primary">{PRAYER_LABELS[prayer]}</p>
-              <p className="text-xs text-noor-ink-secondary">
-                {estimate
-                  ? `Est. ${estimate.estimated_outstanding.toLocaleString()} outstanding`
-                  : 'No estimate yet'}
-                {adjusted !== 0 && ` · adj. ${adjusted > 0 ? `+${adjusted}` : adjusted}`}
-              </p>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="text-right">
-                <p className="text-lg font-bold text-noor-gold-light">{remaining.toLocaleString()}</p>
-                <p className="text-[10px] uppercase tracking-wide text-noor-ink-secondary">remaining</p>
-              </div>
-              <Badge tone={completed > 0 ? 'success' : 'neutral'}>{completed} done</Badge>
-            </div>
-          </Card>
-        ))}
-      </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-noor-border bg-noor-surface text-[11px] font-semibold uppercase tracking-[0.08em] text-noor-ink-secondary">
+                <th className="px-5 py-3">Prayer</th>
+                <th className="px-4 py-3 text-right">Estimated</th>
+                <th className="px-4 py-3 text-right">Adjustments</th>
+                <th className="px-4 py-3 text-right">Completed</th>
+                <th className="px-4 py-3 text-right">Remaining</th>
+                <th className="px-5 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-noor-border/70">
+              {rows.map(({ prayer, estimate, completed, adjusted, remaining }) => (
+                <tr key={prayer} className="transition-colors hover:bg-noor-surface/60">
+                  <td className="px-5 py-3.5 font-semibold text-noor-ink-primary">{PRAYER_LABELS[prayer]}</td>
+                  <td className="px-4 py-3.5 text-right text-noor-ink-secondary">
+                    {estimate ? estimate.estimated_outstanding.toLocaleString() : '—'}
+                  </td>
+                  <td className="px-4 py-3.5 text-right text-noor-ink-secondary">
+                    {adjusted !== 0 ? (adjusted > 0 ? `+${adjusted}` : adjusted) : '0'}
+                  </td>
+                  <td className="px-4 py-3.5 text-right">
+                    <Badge tone={completed > 0 ? 'success' : 'neutral'}>{completed.toLocaleString()}</Badge>
+                  </td>
+                  <td className="px-4 py-3.5 text-right font-fraunces text-base font-bold text-noor-ink-primary">
+                    {remaining.toLocaleString()}
+                  </td>
+                  <td className="px-5 py-3.5 text-right">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setCompletePrayer(prayer);
+                        setCompleteCount('1');
+                        setCompletionKey(generateIdempotencyKey());
+                      }}
+                    >
+                      + Log
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       {/* Record completion modal */}
       {completePrayer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+            className="absolute inset-0 bg-noor-ink-primary/45 backdrop-blur-sm"
             onClick={() => {
               if (!submittingCompletion) {
                 setCompletePrayer(null);
@@ -452,15 +549,15 @@ export function QazaPage() {
               }
             }}
           />
-          <div className="relative w-full max-w-sm rounded-2xl border border-noor-border bg-noor-surface p-6">
-            <h3 className="mb-4 text-lg font-bold text-noor-ink-primary">Record Qaza completion</h3>
+          <div className="relative w-full max-w-sm rounded-2xl border border-noor-border bg-noor-card p-6 shadow-xl">
+            <h3 className="mb-4 font-fraunces text-lg font-semibold text-noor-ink-primary">Record Qaza completion</h3>
             <div className="space-y-4">
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-noor-ink-secondary">Prayer</span>
                 <select
                   value={completePrayer}
                   onChange={(e) => setCompletePrayer(e.target.value as PrayerName)}
-                  className="w-full rounded-xl border border-noor-border bg-noor-background px-4 py-2.5 text-noor-ink-primary focus:border-noor-gold/60 focus:outline-none"
+                  className="w-full rounded-xl border border-noor-border bg-noor-input px-4 py-2.5 text-noor-ink-primary focus:border-noor-olive-dark focus:outline-none"
                 >
                   {OBLIGATORY_PRAYERS.map((p) => (
                     <option key={p} value={p}>{PRAYER_LABELS[p]}</option>
@@ -497,7 +594,7 @@ export function QazaPage() {
             <select
               value={adjustPrayer}
               onChange={(e) => setAdjustPrayer(e.target.value as PrayerName)}
-              className="w-full rounded-xl border border-noor-border bg-noor-background px-4 py-2.5 text-noor-ink-primary focus:border-noor-gold/60 focus:outline-none"
+              className="w-full rounded-xl border border-noor-border bg-noor-input px-4 py-2.5 text-noor-ink-primary focus:border-noor-olive-dark focus:outline-none"
             >
               {OBLIGATORY_PRAYERS.map((p) => (
                 <option key={p} value={p}>{PRAYER_LABELS[p]}</option>
@@ -523,63 +620,68 @@ export function QazaPage() {
         </div>
       </Modal>
 
-      {/* Manual adjustments history */}
-      {adjustments.length > 0 && (
-        <div className="mb-8">
-          <SectionTitle>Manual adjustments</SectionTitle>
-          <div className="space-y-2">
-            {adjustments.slice(0, 15).map((a) => (
-              <Card key={a.id} className="flex items-center justify-between py-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <Badge tone={a.delta >= 0 ? 'warning' : 'success'}>
-                    {PRAYER_LABELS[a.prayer]} {a.delta > 0 ? `+${a.delta}` : a.delta}
-                  </Badge>
-                  <span className="truncate text-sm text-noor-ink-secondary">{a.reason}</span>
-                </div>
-                <button
-                  onClick={() => removeAdjustment(a.id)}
-                  className="ml-3 shrink-0 text-noor-ink-secondary/50 transition-colors hover:text-noor-error"
-                  aria-label="Remove adjustment"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </Card>
-            ))}
-          </div>
+      {/* History */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div>
+          <SectionTitle>Recent completions</SectionTitle>
+          {completions.length === 0 ? (
+            <EmptyState title="No completions recorded yet" subtitle="Record your first Qaza prayer above." />
+          ) : (
+            <div className="space-y-2">
+              {[...completions]
+                .sort((a, b) => b.completed_on.localeCompare(a.completed_on))
+                .slice(0, 20)
+                .map((c) => {
+                  const qty = typeof c.count === 'number' && c.count > 0 ? c.count : 1;
+                  return (
+                    <Card key={c.id} className="flex items-center justify-between py-3">
+                      <div className="flex items-center gap-3">
+                        <Badge tone="gold">
+                          {PRAYER_LABELS[c.prayer]}
+                          {qty > 1 ? ` ×${qty}` : ''}
+                        </Badge>
+                        <span className="text-sm text-noor-ink-secondary">{c.completed_on}</span>
+                      </div>
+                      <button
+                        onClick={() => undoCompletion(c.id)}
+                        className="text-xs font-medium text-noor-error transition-colors hover:underline"
+                      >
+                        Undo
+                      </button>
+                    </Card>
+                  );
+                })}
+            </div>
+          )}
         </div>
-      )}
 
-      {/* Recent completions */}
-      <SectionTitle>Recent completions</SectionTitle>
-      {completions.length === 0 ? (
-        <EmptyState title="No completions recorded yet" subtitle="Record your first Qaza prayer above." />
-      ) : (
-        <div className="space-y-2">
-          {[...completions]
-            .sort((a, b) => b.completed_on.localeCompare(a.completed_on))
-            .slice(0, 20)
-            .map((c) => {
-              const qty = typeof c.count === 'number' && c.count > 0 ? c.count : 1;
-              return (
-                <Card key={c.id} className="flex items-center justify-between py-3">
-                  <div className="flex items-center gap-3">
-                    <Badge tone="gold">
-                      {PRAYER_LABELS[c.prayer]}
-                      {qty > 1 ? ` ×${qty}` : ''}
+        <div>
+          <SectionTitle>Manual adjustments</SectionTitle>
+          {adjustments.length === 0 ? (
+            <EmptyState title="No manual adjustments" subtitle="Use Manual adjustment above if you need to revise an estimate." />
+          ) : (
+            <div className="space-y-2">
+              {adjustments.slice(0, 15).map((a) => (
+                <Card key={a.id} className="flex items-center justify-between py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Badge tone={a.delta >= 0 ? 'warning' : 'success'}>
+                      {PRAYER_LABELS[a.prayer]} {a.delta > 0 ? `+${a.delta}` : a.delta}
                     </Badge>
-                    <span className="text-sm text-noor-ink-secondary">{c.completed_on}</span>
+                    <span className="truncate text-sm text-noor-ink-secondary">{a.reason}</span>
                   </div>
                   <button
-                    onClick={() => undoCompletion(c.id)}
-                    className="text-xs font-medium text-noor-error/80 transition-colors hover:text-noor-error"
+                    onClick={() => removeAdjustment(a.id)}
+                    className="ml-3 shrink-0 text-noor-ink-secondary/60 transition-colors hover:text-noor-error"
+                    aria-label="Remove adjustment"
                   >
-                    Undo
+                    <Trash2 className="h-4 w-4" />
                   </button>
                 </Card>
-              );
-            })}
+              ))}
+            </div>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

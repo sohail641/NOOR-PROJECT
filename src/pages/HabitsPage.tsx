@@ -8,7 +8,7 @@ import type { Habit, HabitLog } from '@/lib/types';
 import { isCompleted, currentStreak, weeklyProgress } from '@/lib/habits';
 import { parseLocalDate, shiftLocalDate, toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
-import { Button, Card, PageHeader, Modal, Input, SectionTitle, EmptyState, ProgressRing } from '@/components/ui';
+import { Button, Card, PageHeader, Modal, Input, EmptyState, ProgressRing } from '@/components/ui';
 
 const DEFAULT_HABITS = [
   { name: 'Five daily Salah', icon: 'moon', schedule: 'daily' as const, daily_target: 1 },
@@ -126,85 +126,173 @@ export function HabitsPage() {
   if (loading) return null;
 
   return (
-    <div>
-      <PageHeader
-        title="Islamic Habits"
-        subtitle="Consistency, not perfection."
-        action={<Button size="sm" onClick={() => setShowAdd(true)}><Plus className="h-4 w-4" /> New habit</Button>}
-      />
-
-      <Card className="mb-8 flex items-center gap-6">
-        <ProgressRing
-          progress={habits.length ? doneToday / habits.length : 0}
-          size={90}
-          stroke={7}
-          label={<span className="text-lg font-bold text-noor-gold-light">{habits.length ? Math.round((doneToday / habits.length) * 100) : 0}%</span>}
+    <div className="space-y-8">
+      <div>
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-noor-ink-secondary">
+          Worship / Personal Routines
+        </p>
+        <PageHeader
+          title="Habit tracker"
+          subtitle="Build routines gently, one check-in at a time."
+          action={<Button size="sm" onClick={() => setShowAdd(true)}><Plus className="h-4 w-4" /> New habit</Button>}
         />
-        <div>
-          <p className="font-bold text-noor-ink-primary">
-            {doneToday} of {habits.length} complete today
-          </p>
-          <p className="mt-1 text-sm text-noor-ink-secondary">Small steady steps are the most beloved deeds.</p>
-        </div>
-      </Card>
+      </div>
 
-      <SectionTitle>Daily checklist</SectionTitle>
-      {habits.length === 0 ? (
-        <EmptyState title="No habits yet" subtitle="Add your first habit to begin tracking." />
-      ) : (
-        <div className="space-y-2">
-          {habits.map((h) => {
-            const log = logs.find((l) => l.habit_id === h.id && l.log_date === today);
-            const done = isCompleted(h, log);
-            const streak = currentStreak(h, logs, today);
-            const week = weeklyProgress(h, logs, weekDates);
+      {/* This week strip */}
+      <Card className="p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="font-fraunces text-lg font-semibold text-noor-ink-primary">This week</h2>
+          <span className="text-xs text-noor-ink-secondary">
+            {parseLocalDate(weekDates[0]).toLocaleDateString('en', { day: 'numeric', month: 'short' })} –{' '}
+            {parseLocalDate(weekDates[6]).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' })}
+          </span>
+        </div>
+        <div className="grid grid-cols-7 gap-2">
+          {weekDates.map((d) => {
+            const parsed = parseLocalDate(d);
+            const isToday = d === today;
             return (
-              <Card key={h.id} className="flex items-center justify-between py-3.5">
-                <button onClick={() => toggle(h)} className="flex flex-1 items-center gap-3 text-left">
-                  <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-all ${
-                      done
-                        ? 'border-noor-gold bg-noor-gold text-noor-background'
-                        : 'border-noor-border hover:border-noor-gold/50'
-                    }`}
-                  >
-                    {done && (
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                        <path d="M20 6 9 17l-5-5" />
-                      </svg>
-                    )}
-                  </span>
-                  <div>
-                    <p className={`text-sm font-medium ${done ? 'text-noor-gold-light' : 'text-noor-ink-primary'}`}>
-                      {h.name}
-                    </p>
-                    <p className="text-xs text-noor-ink-secondary">
-                      {h.schedule === 'weekly' ? `Weekly target: ${h.weekly_target}` : 'Daily'}
-                    </p>
-                  </div>
-                </button>
-                <div className="flex items-center gap-3">
-                  {streak > 0 && (
-                    <span className="flex items-center gap-1 text-xs font-semibold text-noor-gold">
-                      <Flame className="h-3.5 w-3.5" /> {streak}
-                    </span>
-                  )}
-                  <span className="hidden text-xs text-noor-ink-secondary sm:inline">
-                    {Math.round(week * 100)}% wk
-                  </span>
-                  <button
-                    onClick={() => removeHabit(h.id)}
-                    className="text-noor-ink-secondary/40 transition-colors hover:text-noor-error"
-                    aria-label="Remove habit"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </Card>
+              <div
+                key={d}
+                className={`rounded-xl border px-2 py-2.5 text-center transition-colors ${
+                  isToday
+                    ? 'border-noor-olive bg-noor-olive-soft text-noor-ink-primary'
+                    : 'border-noor-border bg-noor-surface/70 text-noor-ink-secondary'
+                }`}
+              >
+                <p className="text-[10px] font-semibold uppercase tracking-wider">
+                  {parsed.toLocaleDateString('en', { weekday: 'short' })}
+                </p>
+                <p className="mt-1 font-fraunces text-base font-bold text-noor-ink-primary">
+                  {parsed.getDate()}
+                </p>
+              </div>
             );
           })}
         </div>
-      )}
+      </Card>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Daily checklist */}
+        <Card className="p-5 lg:col-span-8">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="font-fraunces text-lg font-semibold text-noor-ink-primary">Daily checklist</h2>
+            <span className="rounded-lg bg-noor-surface px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-noor-ink-secondary">
+              {doneToday} of {habits.length}
+            </span>
+          </div>
+
+          {habits.length === 0 ? (
+            <EmptyState title="No habits yet" subtitle="Add your first habit to begin tracking." />
+          ) : (
+            <div className="divide-y divide-noor-border/70">
+              {habits.map((h) => {
+                const log = logs.find((l) => l.habit_id === h.id && l.log_date === today);
+                const done = isCompleted(h, log);
+                const streak = currentStreak(h, logs, today);
+                const week = weeklyProgress(h, logs, weekDates);
+                return (
+                  <div key={h.id} className="flex items-center justify-between py-3.5 first:pt-1 last:pb-1">
+                    <button
+                      type="button"
+                      onClick={() => toggle(h)}
+                      className="group/chk flex flex-1 items-center gap-3 text-left"
+                    >
+                      <span
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-active/chk:scale-90 ${
+                          done
+                            ? 'border-noor-olive-dark bg-noor-olive text-noor-ink-primary shadow-sm'
+                            : 'border-noor-border bg-noor-card group-hover/chk:border-noor-olive-dark group-hover/chk:bg-noor-olive-soft/40'
+                        }`}
+                      >
+                        <svg
+                          width="12"
+                          height="12"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="3"
+                          className={`transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                            done ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
+                          }`}
+                        >
+                          <path d="M20 6 9 17l-5-5" />
+                        </svg>
+                      </span>
+                      <div>
+                        <p className={`text-sm font-semibold ${done ? 'text-noor-olive-dark' : 'text-noor-ink-primary'}`}>
+                          {h.name}
+                        </p>
+                        <p className="text-xs text-noor-ink-secondary">
+                          {h.schedule === 'weekly' ? `Weekly target: ${h.weekly_target}` : 'Daily'}
+                        </p>
+                      </div>
+                    </button>
+                    <div className="flex items-center gap-3">
+                      {streak > 0 && (
+                        <span className="flex items-center gap-1 text-xs font-semibold text-noor-olive-dark">
+                          <Flame className="h-3.5 w-3.5" /> {streak}
+                        </span>
+                      )}
+                      <span className="hidden text-xs text-noor-ink-secondary sm:inline">
+                        {Math.round(week * 100)}% wk
+                      </span>
+                      <button
+                        onClick={() => removeHabit(h.id)}
+                        className="text-noor-ink-secondary/50 transition-colors hover:text-noor-error"
+                        aria-label="Remove habit"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+
+        {/* Right column summary */}
+        <div className="space-y-4 lg:col-span-4">
+          <Card className="p-5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-noor-ink-secondary">
+              Today&apos;s check-ins
+            </p>
+            <div className="mt-4 flex items-center gap-4">
+              <ProgressRing
+                progress={habits.length ? doneToday / habits.length : 0}
+                size={84}
+                stroke={7}
+                label={
+                  <span className="font-fraunces text-base font-bold text-noor-ink-primary">
+                    {habits.length ? Math.round((doneToday / habits.length) * 100) : 0}%
+                  </span>
+                }
+              />
+              <div>
+                <p className="font-fraunces text-3xl font-bold text-noor-ink-primary">
+                  {doneToday} / {habits.length}
+                </p>
+                <p className="mt-1 text-xs text-noor-ink-secondary">
+                  There&apos;s no need to do everything at once.
+                </p>
+              </div>
+            </div>
+          </Card>
+
+          <Card className="border-noor-border bg-noor-surface p-5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-noor-ink-secondary">
+              At your pace
+            </p>
+            <h3 className="mt-2 font-fraunces text-lg font-semibold text-noor-ink-primary">
+              Consistency over intensity
+            </h3>
+            <p className="mt-1.5 text-sm leading-relaxed text-noor-ink-secondary">
+              Small steady steps are the most beloved deeds. Check in gently each day.
+            </p>
+          </Card>
+        </div>
+      </div>
 
       <Modal open={showAdd} onClose={() => setShowAdd(false)} title="New habit">
         <div className="space-y-4">
@@ -214,10 +302,10 @@ export function HabitsPage() {
               <button
                 key={s}
                 onClick={() => setSchedule(s)}
-                className={`flex-1 rounded-xl border px-4 py-2.5 text-sm font-medium capitalize transition-colors ${
+                className={`flex-1 rounded-xl border px-4 py-2.5 text-sm font-semibold capitalize transition-colors ${
                   schedule === s
-                    ? 'border-noor-gold/60 bg-noor-gold/10 text-noor-gold-light'
-                    : 'border-noor-border text-noor-ink-secondary'
+                    ? 'border-noor-olive bg-noor-olive-soft text-noor-ink-primary'
+                    : 'border-noor-border bg-noor-surface text-noor-ink-secondary'
                 }`}
               >
                 {s}

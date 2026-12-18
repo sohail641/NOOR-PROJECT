@@ -337,164 +337,278 @@ export function DuroodPage() {
 
   if (loading) return null;
 
-  return (
-    <div>
-      <PageHeader
-        title="Durood"
-        subtitle="Send blessings upon the Prophet ﷺ"
-        action={<Button variant="outline" size="sm" onClick={() => setShowCustom(true)}><Plus className="h-4 w-4" /> Add</Button>}
-      />
+  const canManageSelected = canManageCustomType(selected, session?.user.id);
 
-      <div className="mb-8 grid gap-3 sm:grid-cols-2">
-        {visibleTypes.map((t) => {
-          const tToday = totals.find((h) => h.type_id === t.id && h.total_date === today)?.total ?? 0;
-          const canManage = canManageCustomType(t, session?.user.id);
-          return (
-            <Card
-              key={t.id}
-              onClick={() => {
-                setSelected(t);
-                setCount(0);
-                setSessionStartedAt(null);
-                setClientId(null);
-              }}
-              className={selected?.id === t.id ? 'border-noor-gold/60' : ''}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-semibold text-noor-ink-primary">{t.name}</p>
-                  <p className="mt-1 truncate text-xs text-noor-ink-secondary">
-                    {tToday} today · goal {t.daily_goal}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {canManage && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEditModal(t);
-                        }}
-                        className="rounded p-1 text-noor-ink-secondary/60 transition-colors hover:text-noor-gold-light"
-                        aria-label={`Edit ${t.name}`}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openRemoveModal(t);
-                        }}
-                        className="rounded p-1 text-noor-ink-secondary/60 transition-colors hover:text-noor-error"
-                        aria-label={`Remove ${t.name}`}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </>
-                  )}
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleFavourite(t);
-                    }}
-                    className={favourites.has(t.id) ? 'text-noor-gold' : 'text-noor-ink-secondary/40 hover:text-noor-gold/60'}
-                    aria-label="Favourite"
-                  >
-                    <Heart className={`h-4 w-4 ${favourites.has(t.id) ? 'fill-noor-gold' : ''}`} />
-                  </button>
-                </div>
-              </div>
-              {t.arabic?.trim() && t.arabic.trim() !== t.name && (
-                <p className="mt-2 truncate text-right font-arabic text-base text-noor-gold-light/80" dir="rtl">
-                  {t.arabic}
-                </p>
-              )}
-              {tToday >= t.daily_goal && (
-                <div className="mt-2">
-                  <Badge tone="success">Goal reached</Badge>
-                </div>
-              )}
-            </Card>
-          );
-        })}
+  return (
+    <div className="space-y-8">
+      <div>
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-noor-ink-secondary">
+          Worship / Salawat
+        </p>
+        <PageHeader
+          title="Durood"
+          subtitle="Send blessings upon the Prophet ﷺ"
+          action={
+            <Button variant="outline" size="sm" onClick={() => setShowCustom(true)}>
+              <Plus className="h-4 w-4" /> Custom Durood
+            </Button>
+          }
+        />
       </div>
 
       {selected && (
-        <div className="mb-8 flex flex-col items-center rounded-2xl border border-noor-border bg-noor-card p-6">
-          <p className="mb-1 text-lg font-bold text-noor-ink-primary">{selected.name}</p>
-          {selected.arabic?.trim() && selected.arabic.trim() !== selected.name && (
-            <p className="mt-3 text-center font-arabic text-xl leading-loose text-noor-gold-light" dir="rtl">
-              {selected.arabic}
-            </p>
-          )}
-          {selected.transliteration && (
-            <p className="mt-3 text-center text-sm italic text-noor-ink-secondary">{selected.transliteration}</p>
-          )}
-          {selected.translation && (
-            <p className="mt-2 text-center text-sm text-noor-ink-secondary">{selected.translation}</p>
-          )}
-
-          <button onClick={tap} className="mt-6 transition-transform active:scale-95" aria-label="Count">
-            <ProgressRing
-              progress={(dailyTotal + count) / selected.daily_goal}
-              size={200}
-              stroke={10}
-              label={
-                <div className="flex flex-col items-center">
-                  <span className="text-5xl font-extrabold text-noor-ink-primary">{count}</span>
-                  <span className="mt-1 text-xs text-noor-ink-secondary">
-                    {dailyTotal} / {selected.daily_goal} today
-                  </span>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Left: Current session + Today/Lifetime */}
+          <div className="space-y-4 lg:col-span-6">
+            <Card className="border-noor-olive/45 bg-noor-olive-soft/55 p-6 sm:p-8">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-noor-ink-secondary">
+                    Current session
+                  </p>
+                  <h2 className="mt-1 font-fraunces text-2xl font-semibold text-noor-ink-primary">
+                    {selected.name}
+                  </h2>
                 </div>
-              }
-            />
-          </button>
+                <Badge tone={dailyTotal >= selected.daily_goal ? 'success' : 'gold'}>
+                  Goal {selected.daily_goal}
+                </Badge>
+              </div>
 
-          <div className="mt-6 flex gap-3">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() =>
-                setCount((c) => {
-                  const next = Math.max(0, c - 1);
-                  if (next === 0) {
+              <div className="my-6 flex justify-center">
+                <button
+                  onClick={tap}
+                  className="group rounded-full transition-transform active:scale-95 focus:outline-none"
+                  aria-label="Count"
+                >
+                  <ProgressRing
+                    progress={selected.daily_goal > 0 ? (dailyTotal + count) / selected.daily_goal : 0}
+                    size={220}
+                    stroke={12}
+                    label={
+                      <div className="flex flex-col items-center">
+                        <span className="font-fraunces text-6xl font-bold text-noor-ink-primary group-hover:text-noor-olive-dark">
+                          {count}
+                        </span>
+                        <span className="mt-1 text-xs font-medium text-noor-ink-secondary">
+                          {dailyTotal} / {selected.daily_goal} today
+                        </span>
+                      </div>
+                    }
+                  />
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={count === 0}
+                  onClick={() =>
+                    setCount((c) => {
+                      const next = Math.max(0, c - 1);
+                      if (next === 0) {
+                        setSessionStartedAt(null);
+                        setClientId(null);
+                      }
+                      return next;
+                    })
+                  }
+                >
+                  <Undo2 className="h-4 w-4" /> Undo
+                </Button>
+                <Button onClick={saveSession} disabled={count === 0 || saving}>
+                  {saving ? 'Saving…' : 'Save session'}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={count === 0}
+                  onClick={() => {
+                    setCount(0);
                     setSessionStartedAt(null);
                     setClientId(null);
-                  }
-                  return next;
-                })
-              }
-            >
-              <Undo2 className="h-4 w-4" /> Undo
-            </Button>
-            <Button onClick={saveSession} disabled={count === 0 || saving}>
-              {saving ? 'Saving…' : 'Save session'}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setCount(0);
-                setSessionStartedAt(null);
-                setClientId(null);
-              }}
-            >
-              Reset
-            </Button>
+                  }}
+                >
+                  Reset
+                </Button>
+              </div>
+            </Card>
+
+            <div className="grid grid-cols-2 gap-4">
+              <Card className="p-5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-noor-ink-secondary">
+                  Today
+                </p>
+                <p className="mt-1.5 font-fraunces text-3xl font-bold text-noor-olive-dark">
+                  {dailyTotal.toLocaleString()}
+                </p>
+                <p className="mt-0.5 text-xs text-noor-ink-secondary">Saved counts</p>
+              </Card>
+              <Card className="p-5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-noor-ink-secondary">
+                  Lifetime
+                </p>
+                <p className="mt-1.5 font-fraunces text-3xl font-bold text-noor-ink-primary">
+                  {lifetimeTotal.toLocaleString()}
+                </p>
+                <p className="mt-0.5 text-xs text-noor-ink-secondary">All time Durood</p>
+              </Card>
+            </div>
           </div>
 
-          <p className="mt-4 text-xs text-noor-ink-secondary">
-            Lifetime: {lifetimeTotal.toLocaleString()} Durood
-          </p>
+          {/* Right: Selected Durood + Durood entries */}
+          <div className="space-y-4 lg:col-span-6">
+            <Card className="p-6">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-noor-ink-secondary">
+                    Selected Durood
+                  </p>
+                  <h3 className="mt-1 font-fraunces text-xl font-semibold text-noor-ink-primary">
+                    {selected.name}
+                  </h3>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleFavourite(selected)}
+                    className={`rounded-lg border border-noor-border p-1.5 transition-colors ${
+                      favourites.has(selected.id)
+                        ? 'border-noor-amber bg-noor-amber/15 text-noor-ink-primary'
+                        : 'text-noor-ink-secondary hover:text-noor-ink-primary'
+                    }`}
+                    aria-label="Favourite"
+                  >
+                    <Heart className={`h-4 w-4 ${favourites.has(selected.id) ? 'fill-noor-amber text-noor-amber' : ''}`} />
+                  </button>
+                  {canManageSelected && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(selected)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-noor-border px-2.5 py-1 text-xs font-medium text-noor-ink-secondary transition-colors hover:border-noor-olive-dark hover:text-noor-ink-primary"
+                        aria-label={`Edit ${selected.name}`}
+                      >
+                        <Pencil className="h-3 w-3" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openRemoveModal(selected)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-noor-border px-2.5 py-1 text-xs font-medium text-noor-ink-secondary transition-colors hover:border-noor-error/50 hover:text-noor-error"
+                        aria-label={`Remove ${selected.name}`}
+                      >
+                        <Trash2 className="h-3 w-3" /> Remove
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {selected.arabic?.trim() && selected.arabic.trim() !== selected.name && (
+                <p className="mt-4 text-right font-arabic text-2xl leading-loose text-noor-ink-primary" dir="rtl">
+                  {selected.arabic}
+                </p>
+              )}
+              {selected.transliteration && (
+                <p className="mt-3 text-sm italic text-noor-ink-secondary">{selected.transliteration}</p>
+              )}
+              {selected.translation && (
+                <p className="mt-2 text-sm text-noor-ink-secondary">{selected.translation}</p>
+              )}
+            </Card>
+
+            <Card className="p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="font-fraunces text-lg font-semibold text-noor-ink-primary">Durood entries</h3>
+                <span className="text-xs text-noor-ink-secondary">{visibleTypes.length} items</span>
+              </div>
+              <div className="space-y-2">
+                {visibleTypes.map((t) => {
+                  const tToday = totals.find((h) => h.type_id === t.id && h.total_date === today)?.total ?? 0;
+                  const canManage = canManageCustomType(t, session?.user.id);
+                  const isActive = selected?.id === t.id;
+                  return (
+                    <div
+                      key={t.id}
+                      onClick={() => {
+                        setSelected(t);
+                        setCount(0);
+                        setSessionStartedAt(null);
+                        setClientId(null);
+                      }}
+                      className={`cursor-pointer rounded-xl border p-3.5 transition-all ${
+                        isActive
+                          ? 'border-noor-olive bg-noor-olive-soft shadow-sm'
+                          : 'border-noor-border bg-noor-surface/60 hover:bg-noor-card-hover'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-noor-ink-primary">{t.name}</p>
+                          <p className="mt-0.5 text-xs text-noor-ink-secondary">
+                            {tToday} today · goal {t.daily_goal}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {tToday >= t.daily_goal && <Badge tone="success">Goal reached</Badge>}
+                          {canManage && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEditModal(t);
+                                }}
+                                className="rounded p-1 text-noor-ink-secondary transition-colors hover:text-noor-ink-primary"
+                                aria-label={`Edit ${t.name}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openRemoveModal(t);
+                                }}
+                                className="rounded p-1 text-noor-ink-secondary transition-colors hover:text-noor-error"
+                                aria-label={`Remove ${t.name}`}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </>
+                          )}
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleFavourite(t);
+                            }}
+                            className={favourites.has(t.id) ? 'text-noor-amber' : 'text-noor-ink-secondary/40 hover:text-noor-amber'}
+                            aria-label="Favourite"
+                          >
+                            <Heart className={`h-4 w-4 ${favourites.has(t.id) ? 'fill-noor-amber' : ''}`} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                <button
+                  onClick={() => setShowCustom(true)}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-noor-border px-4 py-2.5 text-sm font-medium text-noor-ink-secondary transition-colors hover:border-noor-olive-dark hover:text-noor-ink-primary"
+                >
+                  <Plus className="h-4 w-4" /> Add custom Durood
+                </button>
+              </div>
+            </Card>
+          </div>
         </div>
       )}
 
       {archivedTypes.length > 0 && (
-        <div className="mt-8">
+        <div>
           <SectionTitle>Archived</SectionTitle>
-          <div className="space-y-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {archivedTypes.map((t) => (
               <Card key={t.id} className="flex items-center justify-between py-3">
                 <div className="min-w-0">

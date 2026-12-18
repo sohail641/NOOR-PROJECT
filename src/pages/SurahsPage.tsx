@@ -92,19 +92,24 @@ export function SurahsPage() {
   if (loading) return null;
 
   return (
-    <div>
-      <PageHeader title="Surah Reminders" subtitle="Al-Mulk before sleeping, Al-Waqi'ah after Maghrib — or your own times." />
+    <div className="space-y-8">
+      <div>
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-noor-ink-secondary">
+          Reflection / Quranic Surahs
+        </p>
+        <PageHeader title="Surah Reminders" subtitle="Al-Mulk before sleeping, Al-Waqi'ah after Maghrib — or your own times." />
+      </div>
 
-      <div className="mb-8 grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         {SURAHS.map((s) => {
           const rem = reminders.find((r) => r.surah_number === s.number);
           const read = readToday(s.number);
           return (
-            <Card key={s.number} className="flex flex-col">
+            <Card key={s.number} className="flex flex-col p-6">
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="text-lg font-bold text-noor-ink-primary">Surah {s.name}</p>
-                  <p className="font-arabic text-xl text-noor-gold-light">{s.arabicName}</p>
+                  <p className="font-fraunces text-xl font-semibold text-noor-ink-primary">Surah {s.name}</p>
+                  <p className="mt-1 font-arabic text-2xl text-noor-olive-dark">{s.arabicName}</p>
                 </div>
                 {read && <Badge tone="success">Read today</Badge>}
               </div>
@@ -120,22 +125,28 @@ export function SurahsPage() {
                     type="time"
                     value={rem?.time_of_day ?? s.defaultTime}
                     onChange={(e) => saveReminder(s.number, { time_of_day: e.target.value })}
-                    className="rounded-lg border border-noor-border bg-noor-background px-2 py-1 text-xs text-noor-ink-primary focus:border-noor-gold/60 focus:outline-none"
+                    className="rounded-lg border border-noor-border bg-noor-input px-2.5 py-1 text-xs text-noor-ink-primary focus:border-noor-olive-dark focus:outline-none"
                   />
                 </label>
                 <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(rem?.enabled)}
                   onClick={() => saveReminder(s.number, { enabled: !rem?.enabled })}
-                  className={`relative h-5 w-9 rounded-full transition-colors ${rem?.enabled ? 'bg-noor-gold' : 'bg-noor-border'}`}
+                  className={`flex h-6 w-11 shrink-0 items-center rounded-full p-[3px] transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus:outline-none focus-visible:ring-2 focus-visible:ring-noor-olive ${
+                    rem?.enabled ? 'bg-noor-olive-dark' : 'bg-noor-border'
+                  }`}
+                  aria-label={`Toggle reminder for Surah ${s.name}`}
                 >
                   <span
-                    className={`absolute top-0.5 h-4 w-4 rounded-full bg-noor-background transition-transform ${
-                      rem?.enabled ? 'translate-x-[18px]' : 'translate-x-0.5'
+                    className={`h-[18px] w-[18px] rounded-full bg-noor-card shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      rem?.enabled ? 'translate-x-[20px]' : 'translate-x-0'
                     }`}
                   />
                 </button>
               </div>
 
-              <div className="mt-4 flex gap-2">
+              <div className="mt-5 flex gap-2">
                 <Button size="sm" variant="outline" onClick={() => setReader(s)} fullWidth>
                   <BookOpen className="h-4 w-4" /> Read
                 </Button>
@@ -148,40 +159,42 @@ export function SurahsPage() {
         })}
       </div>
 
-      <SectionTitle>Reading history</SectionTitle>
-      {history.length === 0 ? (
-        <p className="text-sm text-noor-ink-secondary">No readings recorded yet.</p>
-      ) : (
-        <div className="space-y-2">
-          {monthReads.map((h) => {
-            const s = SURAHS.find((x) => x.number === h.surah_number);
-            return (
-              <Card key={`${h.surah_number}-${h.read_date}`} className="flex items-center justify-between py-3">
-                <span className="text-sm text-noor-ink-primary">Surah {s?.name}</span>
-                <span className="text-xs text-noor-ink-secondary">{h.read_date}</span>
-              </Card>
-            );
-          })}
-          <p className="pt-2 text-center text-xs text-noor-ink-secondary">
-            {monthReads.length} readings this month
-          </p>
-        </div>
-      )}
+      <div>
+        <SectionTitle>Reading history</SectionTitle>
+        {history.length === 0 ? (
+          <p className="text-sm text-noor-ink-secondary">No readings recorded yet.</p>
+        ) : (
+          <div className="space-y-2">
+            {monthReads.map((h) => {
+              const s = SURAHS.find((x) => x.number === h.surah_number);
+              return (
+                <Card key={`${h.surah_number}-${h.read_date}`} className="flex items-center justify-between py-3">
+                  <span className="text-sm font-medium text-noor-ink-primary">Surah {s?.name}</span>
+                  <span className="text-xs text-noor-ink-secondary">{h.read_date}</span>
+                </Card>
+              );
+            })}
+            <p className="pt-2 text-center text-xs text-noor-ink-secondary">
+              {monthReads.length} readings this month
+            </p>
+          </div>
+        )}
+      </div>
 
       {/* Reader */}
       {reader && (
         <div className="fixed inset-0 z-50 flex flex-col bg-noor-background">
-          <div className="flex items-center justify-between border-b border-noor-border px-4 py-4">
+          <div className="flex items-center justify-between border-b border-noor-border bg-noor-surface px-4 py-4">
             <div>
-              <p className="font-bold text-noor-ink-primary">Surah {reader.name}</p>
+              <p className="font-fraunces text-lg font-semibold text-noor-ink-primary">Surah {reader.name}</p>
               <p className="text-xs text-noor-ink-secondary">{reader.ayat} ayat · {reader.meaning}</p>
             </div>
-            <button onClick={() => setReader(null)} className="text-sm text-noor-ink-secondary hover:text-noor-ink-primary">
+            <button onClick={() => setReader(null)} className="text-sm font-medium text-noor-ink-secondary hover:text-noor-ink-primary">
               Close
             </button>
           </div>
           <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-            <p className="font-arabic text-3xl leading-loose text-noor-gold-light">{reader.arabicName}</p>
+            <p className="font-arabic text-4xl leading-loose text-noor-olive-dark">{reader.arabicName}</p>
             <p className="mt-6 max-w-md text-sm leading-relaxed text-noor-ink-secondary">
               The full verified Arabic text, transliteration, translation and recitation audio are
               delivered by the reading view. Mark the Surah as read once complete.

@@ -1,39 +1,48 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Sun, Sunrise, Sunset, MoonStar, ArrowRight, Flame, CircleDot, HeartHandshake, BookOpen, Sparkles, Clock3 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
-import type { IslamicContent, QazaCompletion, TahajjudRecord } from '@/lib/types';
+import type {
+  Habit,
+  HabitLog,
+  IslamicContent,
+  PrayerName,
+  QazaAdjustment,
+  QazaCompletion,
+  QazaEstimate,
+  TahajjudRecord,
+} from '@/lib/types';
 import {
   computePrayerTimesForLocalDate,
   formatPrayerTime,
+  getNightWindow,
   getPrayerState,
+  type NightWindow,
   type PrayerState,
   type PrayerTimes,
 } from '@/lib/prayer';
+import { outstandingPerPrayer, sumQazaAdjustments, sumQazaCompletions } from '@/lib/qaza';
+import { isCompleted } from '@/lib/habits';
 import { shiftLocalDate, toLocalDateStr } from '@/lib/date';
 import { usePrayerSettings } from '@/lib/usePrayerSettings';
 import { formatLocationSummary } from '@/lib/validation';
-import { Card, SectionTitle, ProgressRing } from '@/components/ui';
-
-const PRAYER_ICONS = {
-  fajr: Sunrise,
-  dhuhr: Sun,
-  asr: Sun,
-  maghrib: Sunset,
-  isha: MoonStar,
-  sunrise: Sunrise,
-};
+import { PrayerHeroCard } from '@/components/PrayerHeroCard';
+import { WorshipStatCard } from '@/components/WorshipStatCard';
 
 export function DashboardPage() {
   const { session } = useAuth();
   const { settings, hasSavedLocation, loaded: settingsLoaded } = usePrayerSettings();
   const [now, setNow] = useState(new Date());
+  const [qazaEstimates, setQazaEstimates] = useState<QazaEstimate[]>([]);
   const [qazaCompletions, setQazaCompletions] = useState<QazaCompletion[]>([]);
+  const [qazaAdjustments, setQazaAdjustments] = useState<QazaAdjustment[]>([]);
   const [tahajjud, setTahajjud] = useState<TahajjudRecord | null>(null);
   const [content, setContent] = useState<IslamicContent | null>(null);
   const [tasbeehToday, setTasbeehToday] = useState(0);
   const [duroodToday, setDuroodToday] = useState(0);
+  const [habits, setHabits] = useState<Habit[]>([]);
+  const [habitLogs, setHabitLogs] = useState<HabitLog[]>([]);
+  const [surahsReadToday, setSurahsReadToday] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -46,15 +55,33 @@ export function DashboardPage() {
   useEffect(() => {
     if (!session) return;
     (async () => {
-      const [qazaRes, tahajjudRes, contentRes, tasbeehRes, duroodRes] = await Promise.all([
+      const [
+        estRes,
+        qazaRes,
+        adjRes,
+        tahajjudRes,
+        contentRes,
+        tasbeehRes,
+        duroodRes,
+        habitsRes,
+        habitLogsRes,
+        surahRes,
+      ] = await Promise.all([
+        supabase.from('qaza_estimates').select('*'),
         supabase.from('qaza_completions').select('*'),
+        supabase.from('qaza_adjustments').select('*'),
         supabase.from('tahajjud_records').select('*').eq('record_date', today).maybeSingle(),
         supabase.from('islamic_content').select('*').order('day_index'),
         supabase.from('tasbeeh_daily_totals').select('total').eq('total_date', today),
         supabase.from('durood_daily_totals').select('total').eq('total_date', today),
+        supabase.from('habits').select('*').order('sort_order'),
+        supabase.from('habit_logs').select('*').eq('log_date', today),
+        supabase.from('surah_reading_history').select('surah_number').eq('read_date', today),
       ]);
 
+      if (estRes.data) setQazaEstimates(estRes.data);
       if (qazaRes.data) setQazaCompletions(qazaRes.data);
+      if (adjRes.data) setQazaAdjustments(adjRes.data);
       if (tahajjudRes.data) setTahajjud(tahajjudRes.data);
       if (contentRes.data && contentRes.data.length > 0) {
         const dayOfYear = Math.floor(
@@ -64,11 +91,14 @@ export function DashboardPage() {
       }
       if (tasbeehRes.data) setTasbeehToday(tasbeehRes.data.reduce((s, r) => s + r.total, 0));
       if (duroodRes.data) setDuroodToday(duroodRes.data.reduce((s, r) => s + r.total, 0));
+      if (habitsRes.data) setHabits(habitsRes.data);
+      if (habitLogsRes.data) setHabitLogs(habitLogsRes.data);
+      if (surahRes.data) setSurahsReadToday(new Set(surahRes.data.map((r) => r.surah_number)).size);
       setLoading(false);
     })();
   }, [session, today]);
 
-  const prayerBundle: { times: PrayerTimes; state: PrayerState } | null = useMemo(() => {
+  const prayerBundle: { times: PrayerTimes; state: PrayerState; night: NightWindow } | null = useMemo(() => {
     if (!hasSavedLocation) return null;
     const opts = {
       calculationMethod: settings.calculation_method,
@@ -91,25 +121,13 @@ export function DashboardPage() {
     const state = getPrayerState(now, todayTimes, yesterdayTimes, tomorrowTimes, {
       timeZone: settings.timezone,
     });
-    return { times: todayTimes, state };
+    const night = getNightWindow(now, yesterdayTimes, todayTimes, tomorrowTimes);
+    return { times: todayTimes, state, night };
   }, [now, today, settings, hasSavedLocation]);
 
   const times = prayerBundle?.times ?? null;
   const prayerState = prayerBundle?.state ?? null;
-
-  const greeting = useMemo(() => {
-    const h = Number(
-      new Intl.DateTimeFormat('en-GB', {
-        timeZone: settings.timezone,
-        hour: '2-digit',
-        hourCycle: 'h23',
-      }).format(now),
-    );
-    if (h < 5) return 'Peaceful night';
-    if (h < 12) return 'Good morning';
-    if (h < 17) return 'Good afternoon';
-    return 'Good evening';
-  }, [now, settings.timezone]);
+  const nightWindow = prayerBundle?.night ?? null;
 
   const hijriDate = useMemo(() => {
     try {
@@ -124,209 +142,353 @@ export function DashboardPage() {
     }
   }, [now, settings.timezone]);
 
-  const quickLinks = [
-    { to: '/tasbeeh', icon: CircleDot, label: 'Tasbeeh', value: `${tasbeehToday.toLocaleString()} today` },
-    { to: '/durood', icon: HeartHandshake, label: 'Durood', value: `${duroodToday.toLocaleString()} today` },
-    { to: '/tahajjud', icon: MoonStar, label: 'Tahajjud', value: tahajjud?.completed ? 'Completed today' : 'Tonight' },
-    { to: '/surahs', icon: BookOpen, label: 'Surahs', value: 'Al-Mulk & Al-Waqi\'ah' },
-  ];
+  const gregorianDate = useMemo(() => {
+    try {
+      return new Intl.DateTimeFormat('en', {
+        timeZone: settings.timezone,
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      }).format(now);
+    } catch {
+      return now.toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    }
+  }, [now, settings.timezone]);
 
-  const currentMonth = today.slice(0, 7);
-  const qazaThisMonth = qazaCompletions
-    .filter((c) => c.completed_on.startsWith(currentMonth))
-    .reduce((sum, c) => sum + (typeof c.count === 'number' && c.count > 0 ? c.count : 1), 0);
+  const qazaSummary = useMemo(() => {
+    const estMap = new Map<PrayerName, number>();
+    for (const e of qazaEstimates) {
+      estMap.set(e.prayer, e.estimated_outstanding);
+    }
+    const compMap = sumQazaCompletions(qazaCompletions);
+    const adjMap = sumQazaAdjustments(qazaAdjustments);
+    const rows = outstandingPerPrayer(estMap, compMap, adjMap);
+    const remaining = rows.reduce((sum, r) => sum + r.remaining, 0);
+    const completed = Array.from(compMap.values()).reduce((sum, n) => sum + n, 0);
+    return { remaining, completed };
+  }, [qazaEstimates, qazaCompletions, qazaAdjustments]);
+
+  const habitsDoneToday = useMemo(() => {
+    return habits.filter((h) => {
+      const log = habitLogs.find((l) => l.habit_id === h.id && l.log_date === today);
+      return isCompleted(h, log);
+    }).length;
+  }, [habits, habitLogs, today]);
 
   if (loading || !settingsLoaded) return null;
 
   return (
-    <div>
-      {/* Greeting */}
-      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-medium text-noor-gold-light/80">{greeting}</p>
-          <h1 className="mt-1 text-3xl font-extrabold tracking-tight text-noor-ink-primary sm:text-4xl">Assalamu alaykum</h1>
-          <p className="mt-2 text-xs text-noor-ink-secondary">
-            {hijriDate} <span className="mx-1 text-noor-gold/50">·</span> {now.toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+    <div className="flex flex-col gap-[16px] lg:gap-[20px]">
+      {/* Greeting & Today's Date */}
+      <div className="animate-noor-enter flex flex-col gap-[12px] lg:flex-row lg:items-center lg:justify-between lg:gap-[20px]">
+        <div className="flex flex-col gap-[5px] lg:gap-[6px]">
+          <div className="hidden items-center gap-2.5 lg:flex">
+            <span className="h-[2px] w-5 bg-[#8AA44C]" />
+            <p className="text-[10px] font-semibold uppercase tracking-[1.6px] text-[#473C33]">
+              YOUR PERSONAL WORSHIP JOURNAL
+            </p>
+          </div>
+          <p className="text-[9px] font-semibold uppercase tracking-[1.3px] text-[#473C33] lg:hidden">
+            {gregorianDate}
+            {hijriDate ? `  /  ${hijriDate}` : ''}
+          </p>
+          <h1 className="font-fraunces text-[32px] font-bold leading-[38px] tracking-[-0.8px] text-[#473C33] lg:text-[51px] lg:leading-[56px] lg:tracking-[-1.2px]">
+            Assalamu alaikum
+          </h1>
+          <p className="text-[12px] font-normal text-[#635447] lg:text-[14px]">
+            A quieter, more intentional journey of remembrance.
           </p>
         </div>
-        <div className="flex items-center gap-2 rounded-full border border-noor-border bg-noor-card/70 px-3 py-2 text-xs text-noor-ink-secondary">
-          <span className="h-1.5 w-1.5 rounded-full bg-noor-success shadow-[0_0_8px_#5FA97F]" />
-          <span>Private space</span>
+
+        <div className="hidden shrink-0 items-center gap-[11px] border-l border-[#DDD0BA] pl-4 lg:flex">
+          <img src="/assets/icons/calendar.svg" alt="" width={19} height={19} className="h-[19px] w-[19px]" />
+          <div className="flex flex-col gap-[4px] leading-none">
+            {hijriDate && <p className="text-[12px] font-semibold text-[#473C33]">{hijriDate}</p>}
+            <p className="text-[11px] font-normal text-[#635447]">{gregorianDate}</p>
+          </div>
         </div>
       </div>
 
-      {/* Current & next prayer hero */}
-      {times && prayerState ? (
-        <Card className="relative mb-8 overflow-hidden border-noor-gold/35 bg-gradient-to-br from-noor-card via-noor-card to-[#17130d] p-5 sm:p-6">
-          <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-noor-gold/10 blur-3xl" />
-          <div className="relative flex flex-col gap-7">
-            <div className="flex flex-wrap items-start justify-between gap-5">
-              <div>
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-noor-gold-light/80">
-                  <Clock3 className="h-3.5 w-3.5" />{' '}
-                  {prayerState.phase === 'prayer' ? 'Current prayer' : 'Prayer window'}
-                </div>
-                {prayerState.phase === 'prayer' && prayerState.current && prayerState.currentEndsAt ? (
-                  <>
-                    <div className="mt-3 flex items-center gap-3">
-                      {(() => {
-                        const Icon = PRAYER_ICONS[prayerState.current];
-                        return <Icon className="h-8 w-8 text-noor-gold" />;
-                      })()}
-                      <div>
-                        <p className="text-3xl font-extrabold capitalize tracking-tight text-noor-ink-primary">
-                          Current prayer: {prayerState.current}
-                        </p>
-                        <p className="text-sm text-noor-gold-light">
-                          Ends at {formatPrayerTime(prayerState.currentEndsAt)}
-                        </p>
-                      </div>
-                    </div>
-                    <p className="mt-3 text-sm text-noor-ink-secondary">
-                      Ends in{' '}
-                      <span className="font-semibold text-noor-ink-primary">
-                        {Math.floor(prayerState.remainingMinutes / 60)}h {prayerState.remainingMinutes % 60}m
-                      </span>
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <div className="mt-3 flex items-center gap-3">
-                      <Sunrise className="h-8 w-8 text-noor-gold" />
-                      <div>
-                        <p className="text-2xl font-extrabold tracking-tight text-noor-ink-primary sm:text-3xl">
-                          No obligatory prayer now
-                        </p>
-                        <p className="text-sm text-noor-gold-light">
-                          Next: <span className="capitalize">{prayerState.next}</span> at {formatPrayerTime(prayerState.nextStartsAt)}
-                        </p>
-                      </div>
-                    </div>
-                    <p className="mt-3 text-sm text-noor-ink-secondary">
-                      <span className="capitalize">{prayerState.next}</span> in{' '}
-                      <span className="font-semibold text-noor-ink-primary">
-                        {Math.floor(prayerState.remainingMinutes / 60)}h {prayerState.remainingMinutes % 60}m
-                      </span>
-                    </p>
-                  </>
+      {/* Combined Prayer Hero + Today's Prayer Times Card */}
+      <PrayerHeroCard
+        hasSavedLocation={hasSavedLocation}
+        prayerState={prayerState}
+        times={times}
+        latitude={settings.latitude}
+        longitude={settings.longitude}
+        timezone={settings.timezone}
+      />
+
+      {/* Your worship today */}
+      <div className="flex items-center justify-between gap-[10px] border-b border-[#DDD0BA] pb-2">
+        <h2 className="font-fraunces text-[20px] font-bold leading-[23px] tracking-[-0.5px] text-[#473C33] lg:text-[21px] lg:leading-[24px] lg:tracking-[-0.4px]">
+          Your worship today
+        </h2>
+        <p className="hidden text-[12px] font-normal text-[#635447] lg:block">Progress is personal.</p>
+      </div>
+
+      {/* Desktop 2x3 Grid */}
+      <div className="animate-noor-enter hidden [animation-delay:80ms] lg:flex lg:flex-col lg:gap-[16px]">
+        <div className="grid grid-cols-3 gap-[16px]">
+          <WorshipStatCard
+            iconSrc="/assets/icons/qaza.svg"
+            title="Qaza Salah"
+            to="/qaza"
+            metric={qazaSummary.remaining.toLocaleString()}
+            subtitle="Estimated prayers remaining"
+            secondaryNote={`${qazaSummary.completed.toLocaleString()} logged completions`}
+            ctaLabel="View Qaza"
+            insetTone="warm"
+            iconBoxTone="amber"
+            cardTone="amberBorder"
+            compactMobile
+          />
+          <WorshipStatCard
+            iconSrc="/assets/icons/beads.svg"
+            title="Tasbeeh"
+            to="/tasbeeh"
+            metric={`${tasbeehToday.toLocaleString()}`}
+            subtitle="Counts recorded today"
+            progress={Math.min(1, tasbeehToday / 100)}
+            ctaLabel="Resume counting"
+            ctaVariant="amber"
+            insetTone="olive"
+            iconBoxTone="olive"
+            compactMobile
+          />
+          <WorshipStatCard
+            iconSrc="/assets/icons/heart.svg"
+            title="Durood"
+            to="/durood"
+            metric={`${duroodToday.toLocaleString()}`}
+            subtitle="Salawat recorded today"
+            progress={Math.min(1, duroodToday / 100)}
+            ctaLabel="Open Durood"
+            insetTone="warm"
+            iconBoxTone="amber"
+            compactMobile
+          />
+        </div>
+
+        <div className="grid grid-cols-3 gap-[16px]">
+          <WorshipStatCard
+            iconSrc="/assets/icons/crescent.svg"
+            title="Tonight's Tahajjud"
+            to="/tahajjud"
+            eyebrow="LAST THIRD BEGINS"
+            metric={
+              nightWindow
+                ? formatPrayerTime(nightWindow.lastThirdTime)
+                : tahajjud?.completed
+                  ? 'Completed'
+                  : 'Set location'
+            }
+            subtitle={
+              nightWindow
+                ? `Ends at Fajr, ${formatPrayerTime(nightWindow.endTime)}`
+                : 'Add location in Settings for night times'
+            }
+            ctaLabel="Set reminder"
+            insetTone="warm"
+            iconBoxTone="amber"
+          />
+
+          <Link
+            to="/motivation"
+            className="flex min-h-[195px] flex-col justify-between gap-[12px] rounded-[22px] border border-[#FDA769]/75 border-b-2 border-b-[#FDA769] bg-[#FFF6E7] px-[18px] py-[16px] shadow-[0_4px_14px_rgba(71,60,51,0.06)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-[#FDA769] hover:bg-[#FCF0DB] hover:shadow-[0_14px_30px_rgba(71,60,51,0.11)] hover:ring-1 hover:ring-[#FDA769]/35"
+          >
+            <div className="flex items-center gap-[8px]">
+              <span className="flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[10px] bg-[#F5E7CC]/85">
+                <img src="/assets/icons/book.svg" alt="" width={15} height={15} className="h-[15px] w-[15px]" />
+              </span>
+              <span className="flex-1 text-[13px] font-semibold text-[#473C33]">
+                A moment of remembrance
+              </span>
+              <img src="/assets/icons/save.svg" alt="" width={15} height={15} className="h-[15px] w-[15px]" />
+            </div>
+
+            {content ? (
+              <div className="flex flex-col gap-[10px]">
+                {content.arabic && (
+                  <p
+                    className="rounded-[12px] bg-[#F5E7CC]/70 px-3.5 py-2 text-right font-amiri text-[26px] leading-normal text-[#473C33]"
+                    dir="auto"
+                  >
+                    {content.arabic}
+                  </p>
                 )}
-                <p className="mt-2 text-xs text-noor-ink-secondary">
-                  Next: <span className="capitalize font-medium text-noor-ink-primary">{prayerState.next}</span> at{' '}
-                  {formatPrayerTime(prayerState.nextStartsAt)}
+                <p className="line-clamp-2 border-l-2 border-[#DDD0BA] pl-3 text-[12px] font-normal leading-relaxed text-[#473C33]">
+                  “{content.translation}”
                 </p>
-                <p className="mt-1 text-xs text-noor-ink-secondary/80">
-                  {formatLocationSummary(settings.latitude, settings.longitude, settings.timezone)}
+                <p className="text-[9px] font-semibold uppercase tracking-[1.05px] text-[#473C33]">
+                  {content.source}
                 </p>
               </div>
-              <Link to="/calendar" className="flex items-center gap-1.5 rounded-lg border border-noor-gold/25 px-3 py-2 text-xs font-semibold text-noor-gold-light transition-colors hover:border-noor-gold/60 hover:bg-noor-gold/10">
-                View calendar <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-            <div className="grid grid-cols-5 divide-x divide-noor-border/70 rounded-xl border border-noor-border/70 bg-black/15 py-3">
-              {(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as const).map((p) => {
-                const Icon = PRAYER_ICONS[p];
-                const isCurrent = prayerState.current === p;
-                return (
-                  <div key={p} className={`flex flex-col items-center gap-1 ${isCurrent ? 'text-noor-gold-light' : 'text-noor-ink-secondary'}`}>
-                    <Icon className={`h-4 w-4 ${isCurrent ? 'text-noor-gold' : ''}`} />
-                    <span className="text-[10px] capitalize">{p}</span>
-                    <span className={`text-[11px] font-semibold ${isCurrent ? 'text-noor-ink-primary' : 'text-noor-ink-secondary'}`}>{formatPrayerTime(times[p])}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </Card>
-      ) : (
-        <Card className="mb-8 border-noor-gold/35 bg-noor-card p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-noor-gold-light/80">
-                <Clock3 className="h-3.5 w-3.5" /> Prayer times
-              </div>
-              <p className="mt-2 text-lg font-bold text-noor-ink-primary">Set your location in Settings</p>
-              <p className="mt-1 text-sm text-noor-ink-secondary">
-                Save valid latitude and longitude coordinates to view accurate prayer times for your location.
+            ) : (
+              <p className="border-l-2 border-[#DDD0BA] pl-3 text-[12px] text-[#635447]">
+                Open daily reminders for Quranic ayahs, verified hadith, and reflection prompts.
               </p>
-            </div>
-            <Link to="/settings" className="flex items-center gap-1.5 rounded-lg border border-noor-gold/25 px-3 py-2 text-xs font-semibold text-noor-gold-light transition-colors hover:border-noor-gold/60 hover:bg-noor-gold/10">
-              Open Settings <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </Card>
-      )}
-
-      {/* Quick links */}
-      <SectionTitle>Worship today</SectionTitle>
-      <div className="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {quickLinks.map(({ to, icon: Icon, label, value }) => (
-          <Link key={to} to={to}>
-            <Card className="group relative h-full overflow-hidden">
-              <div className="absolute -right-6 -top-6 h-16 w-16 rounded-full bg-noor-gold/10 blur-2xl transition-transform duration-300 group-hover:scale-150" />
-              <div className="relative flex items-start justify-between gap-2">
-                <Icon className="mb-4 h-5 w-5 text-noor-gold" />
-                <ArrowRight className="h-3.5 w-3.5 text-noor-ink-secondary transition-transform group-hover:translate-x-0.5 group-hover:text-noor-gold" />
-              </div>
-              <p className="font-semibold text-noor-ink-primary">{label}</p>
-              <p className="mt-1 text-xs text-noor-ink-secondary">{value}</p>
-            </Card>
+            )}
           </Link>
-        ))}
+
+          <WorshipStatCard
+            iconSrc="/assets/icons/check.svg"
+            title="Daily habits"
+            to="/habits"
+            metric={`${habitsDoneToday} / ${habits.length}`}
+            subtitle="Habits completed today"
+            progress={habits.length > 0 ? habitsDoneToday / habits.length : 0}
+            ctaLabel="View checklist"
+            insetTone="warm"
+            iconBoxTone="amber"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-[16px]">
+          <WorshipStatCard
+            iconSrc="/assets/icons/book.svg"
+            title="Surah Al-Mulk & Al-Waqi'ah"
+            to="/surahs"
+            metric={`${surahsReadToday} / 2`}
+            subtitle="Surahs read today"
+            progress={surahsReadToday / 2}
+            ctaLabel="Open Surahs"
+            insetTone="warm"
+            iconBoxTone="amber"
+          />
+          <WorshipStatCard
+            iconSrc="/assets/icons/calendar.svg"
+            title="Prayer calendar"
+            to="/calendar"
+            metric="Daily Log"
+            subtitle="Track on-time & missed Salah"
+            ctaLabel="View calendar"
+            insetTone="warm"
+            iconBoxTone="amber"
+          />
+        </div>
       </div>
 
-      {/* Qaza summary */}
-      <SectionTitle
-        action={
-          <Link to="/qaza" className="flex items-center gap-1 text-xs font-medium text-noor-gold-light hover:text-noor-gold">
-            Qaza <ArrowRight className="h-3 w-3" />
-          </Link>
-        }
-      >
-        Qaza progress
-      </SectionTitle>
-      <Card className="mb-8 flex items-center gap-6">
-        <ProgressRing
-          progress={Math.min(1, qazaThisMonth / 30)}
-          size={76}
-          stroke={6}
-          label={<Flame className="h-5 w-5 text-noor-gold" />}
-        />
-        <div>
-          <div className="flex items-center gap-2">
-            <p className="text-2xl font-extrabold text-noor-gold-light">{qazaThisMonth}</p>
-            <span className="text-xs text-noor-ink-secondary">this month</span>
-          </div>
-          <p className="text-sm text-noor-ink-secondary">Qaza prayers completed</p>
-          <p className="mt-1 text-xs text-noor-ink-secondary/70">Keep going at your own pace.</p>
+      {/* Mobile Layout (2x2 compact grid + Tahajjud row + Daily Quran reminder) */}
+      <div className="flex flex-col gap-[17px] lg:hidden">
+        <div className="grid grid-cols-2 gap-[9px]">
+          <WorshipStatCard
+            iconSrc="/assets/icons/qaza.svg"
+            title="Qaza Salah"
+            to="/qaza"
+            metric={qazaSummary.remaining.toLocaleString()}
+            subtitle="Estimated remaining"
+            ctaLabel="View Qaza"
+            compactMobile
+          />
+          <WorshipStatCard
+            iconSrc="/assets/icons/beads.svg"
+            title="Tasbeeh"
+            to="/tasbeeh"
+            metric={`${tasbeehToday.toLocaleString()}`}
+            subtitle="Counts today"
+            ctaLabel="Resume counting"
+            compactMobile
+          />
+          <WorshipStatCard
+            iconSrc="/assets/icons/heart.svg"
+            title="Durood"
+            to="/durood"
+            metric={`${duroodToday.toLocaleString()}`}
+            subtitle="Daily Salawat"
+            ctaLabel="Open Durood"
+            compactMobile
+          />
+          <WorshipStatCard
+            iconSrc="/assets/icons/check.svg"
+            title="Daily habits"
+            to="/habits"
+            metric={`${habitsDoneToday} / ${habits.length}`}
+            subtitle="Completed today"
+            ctaLabel="View checklist"
+            compactMobile
+          />
         </div>
-      </Card>
 
-      {/* Daily motivation */}
-      {content && (
-        <SectionTitle
-          action={
-            <Link to="/motivation" className="flex items-center gap-1 text-xs font-medium text-noor-gold-light hover:text-noor-gold">
-              All reminders <ArrowRight className="h-3 w-3" />
-            </Link>
-          }
+        <Link
+          to="/surahs"
+          className="flex flex-col gap-[8px] rounded-[16px] border border-[#FDA769]/75 bg-[#FFFDFA] p-[16px] shadow-[0_4px_14px_rgba(71,60,51,0.06)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[#FDA769] hover:bg-[#F5F1E8] hover:shadow-[0_10px_24px_rgba(71,60,51,0.10)]"
         >
-          Today's reminder
-        </SectionTitle>
-      )}
-      {content && (
-        <Card className="border-noor-gold/20 bg-gradient-to-br from-noor-card to-[#15120e] text-center">
-          <div className="mx-auto mb-4 flex h-9 w-9 items-center justify-center rounded-full border border-noor-gold/25 bg-noor-gold/10">
-            <Sparkles className="h-4 w-4 text-noor-gold" />
+          <div className="flex items-center gap-[10px]">
+            <img src="/assets/icons/book.svg" alt="" width={19} height={19} className="h-[19px] w-[19px] shrink-0" />
+            <span className="flex-1 text-[13px] font-semibold text-[#473C33]">
+              Surah Al-Mulk &amp; Al-Waqi&apos;ah
+            </span>
+            <span className="text-[16px] font-medium text-[#473C33]">{surahsReadToday} / 2</span>
           </div>
-          {content.arabic && (
-            <p className="mb-3 font-arabic text-xl leading-loose text-noor-gold-light" dir="rtl">
-              {content.arabic}
+          <p className="text-[12px] font-normal text-[#635447]">Read today &amp; manage daily reminders</p>
+        </Link>
+
+        <Link
+          to="/tahajjud"
+          className="flex flex-col gap-[8px] rounded-[16px] border border-[#FDA769]/75 bg-[#FFFDFA] p-[16px] shadow-[0_4px_14px_rgba(71,60,51,0.06)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[#FDA769] hover:bg-[#F5F1E8] hover:shadow-[0_10px_24px_rgba(71,60,51,0.10)]"
+        >
+          <div className="flex items-center gap-[10px]">
+            <img
+              src="/assets/icons/mobile-crescent.svg"
+              alt=""
+              width={19}
+              height={19}
+              className="h-[19px] w-[19px] shrink-0"
+            />
+            <span className="flex-1 text-[13px] font-semibold text-[#473C33]">
+              Tonight&apos;s Tahajjud
+            </span>
+            <span className="text-[16px] font-medium text-[#473C33]">
+              {nightWindow ? formatPrayerTime(nightWindow.lastThirdTime) : '—'}
+            </span>
+          </div>
+          <p className="text-[12px] font-normal text-[#635447]">
+            {nightWindow
+              ? `Last third begins · ends at Fajr, ${formatPrayerTime(nightWindow.endTime)}`
+              : 'Add location in Settings for local night times'}
+          </p>
+        </Link>
+
+        <Link
+          to="/motivation"
+          className="flex flex-col gap-[8px] rounded-[16px] border border-[#FDA769]/75 bg-[#FFF6E7] p-[16px] shadow-[0_4px_14px_rgba(71,60,51,0.06)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-[#FDA769] hover:bg-[#FCF0DB] hover:shadow-[0_10px_24px_rgba(71,60,51,0.10)]"
+        >
+          <p className="text-[9px] font-semibold uppercase tracking-[1.3px] text-[#473C33]">
+            A MOMENT OF REMEMBRANCE
+          </p>
+          {content ? (
+            <>
+              {content.arabic && (
+                <p className="font-amiri text-right text-[25px] leading-normal text-[#473C33]" dir="auto">
+                  {content.arabic}
+                </p>
+              )}
+              <p className="text-[12px] font-normal text-[#473C33]">“{content.translation}”</p>
+              <p className="text-[9px] font-semibold uppercase tracking-[0.8px] text-[#473C33]">
+                {content.source}
+              </p>
+            </>
+          ) : (
+            <p className="text-[12px] text-[#635447]">
+              Open daily reminders for Quranic ayahs and verified hadith.
             </p>
           )}
-          <p className="mx-auto max-w-lg text-sm leading-relaxed text-noor-ink-primary">{content.translation}</p>
-          <p className="mt-3 text-xs text-noor-ink-secondary">— {content.source}</p>
-        </Card>
-      )}
+        </Link>
+      </div>
+
+      {/* Dashboard Footer */}
+      <div className="flex flex-wrap items-center justify-between gap-[12px] text-[#635447]">
+        <p className="text-[9px] font-semibold uppercase tracking-[1.4px]">
+          NOOR  /  YOUR PRIVATE WORSHIP JOURNAL
+        </p>
+        <p className="hidden text-[10px] font-normal lg:block">
+          {hasSavedLocation
+            ? formatLocationSummary(settings.latitude, settings.longitude, settings.timezone)
+            : 'Private by design'}
+        </p>
+      </div>
     </div>
   );
 }

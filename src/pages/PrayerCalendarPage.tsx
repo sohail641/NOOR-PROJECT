@@ -98,77 +98,87 @@ export function PrayerCalendarPage() {
   const todayStr = toLocalDateStr(new Date(), settings.timezone);
 
   return (
-    <div>
-      <PageHeader title="Daily Prayer Calendar" subtitle="Mark each prayer's status. Your record stays private." />
-
-      <div className="mb-6 flex items-center justify-between">
-        <button
-          onClick={() => setCursor(({ year: y, month: m }) => (m === 0 ? { year: y - 1, month: 11 } : { year: y, month: m - 1 }))}
-          className="rounded-lg border border-noor-border p-2 text-noor-ink-secondary transition-colors hover:border-noor-gold/40 hover:text-noor-gold-light"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        <h2 className="text-lg font-bold text-noor-ink-primary">{monthName}</h2>
-        <button
-          onClick={() => setCursor(({ year: y, month: m }) => (m === 11 ? { year: y + 1, month: 0 } : { year: y, month: m + 1 }))}
-          className="rounded-lg border border-noor-border p-2 text-noor-ink-secondary transition-colors hover:border-noor-gold/40 hover:text-noor-gold-light"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </button>
+    <div className="space-y-8">
+      <div>
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-noor-ink-secondary">
+          Worship / Prayer Log
+        </p>
+        <PageHeader title="Daily Prayer Calendar" subtitle="Mark each prayer's status. Your record stays private." />
       </div>
 
-      {loading ? (
-        <p className="text-sm text-noor-ink-secondary">Loading…</p>
-      ) : (
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
-          {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
-            <div key={d} className="pb-1 text-center text-[10px] font-semibold uppercase tracking-wide text-noor-ink-secondary">
-              {d}
-            </div>
-          ))}
-          {days.map((date, i) => {
-            if (!date) return <div key={`empty-${i}`} />;
-            const dayNum = Number(date.slice(-2));
-            const statuses = OBLIGATORY_PRAYERS.map((p) => occurrences[`${date}|${p}`] ?? 'not_recorded');
-            const isToday = date === todayStr;
-            return (
-              <button
-                key={date}
-                onClick={() => setSelectedDate(date)}
-                className={`flex flex-col items-center gap-1 rounded-xl border p-1.5 transition-all sm:p-2.5 ${
-                  selectedDate === date
-                    ? 'border-noor-gold/70 bg-noor-gold/10'
-                    : isToday
-                      ? 'border-noor-gold/40 bg-noor-card'
-                      : 'border-noor-border bg-noor-card hover:border-noor-gold/30'
-                }`}
-              >
-                <span className={`text-xs font-semibold ${isToday ? 'text-noor-gold-light' : 'text-noor-ink-primary'}`}>
-                  {dayNum}
-                </span>
-                <div className="flex gap-0.5">
-                  {statuses.map((s, j) => (
-                    <span key={j} className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[s]}`} />
-                  ))}
-                </div>
-              </button>
-            );
-          })}
+      <Card className="p-5 sm:p-6">
+        <div className="mb-6 flex items-center justify-between">
+          <button
+            onClick={() => setCursor(({ year: y, month: m }) => (m === 0 ? { year: y - 1, month: 11 } : { year: y, month: m - 1 }))}
+            className="rounded-xl border border-noor-border bg-noor-surface p-2 text-noor-ink-secondary transition-colors hover:border-noor-olive-dark hover:text-noor-ink-primary"
+            aria-label="Previous month"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <h2 className="font-fraunces text-xl font-semibold text-noor-ink-primary">{monthName}</h2>
+          <button
+            onClick={() => setCursor(({ year: y, month: m }) => (m === 11 ? { year: y + 1, month: 0 } : { year: y, month: m + 1 }))}
+            className="rounded-xl border border-noor-border bg-noor-surface p-2 text-noor-ink-secondary transition-colors hover:border-noor-olive-dark hover:text-noor-ink-primary"
+            aria-label="Next month"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
-      )}
+
+        {loading ? (
+          <p className="text-sm text-noor-ink-secondary">Loading…</p>
+        ) : (
+          <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+            {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
+              <div key={d} className="pb-1 text-center text-[10px] font-semibold uppercase tracking-wide text-noor-ink-secondary">
+                {d}
+              </div>
+            ))}
+            {days.map((date, i) => {
+              if (!date) return <div key={`empty-${i}`} />;
+              const dayNum = Number(date.slice(-2));
+              const statuses = OBLIGATORY_PRAYERS.map((p) => occurrences[`${date}|${p}`] ?? 'not_recorded');
+              const isToday = date === todayStr;
+              const isSelected = selectedDate === date;
+              return (
+                <button
+                  key={date}
+                  onClick={() => setSelectedDate(date)}
+                  className={`flex flex-col items-center gap-1 rounded-xl border p-1.5 transition-all sm:p-2.5 ${
+                    isSelected
+                      ? 'border-noor-olive bg-noor-olive-soft shadow-sm'
+                      : isToday
+                        ? 'border-noor-amber bg-noor-surface'
+                        : 'border-noor-border bg-noor-surface/50 hover:bg-noor-card-hover'
+                  }`}
+                >
+                  <span className={`text-xs font-semibold ${isToday ? 'text-noor-olive-dark' : 'text-noor-ink-primary'}`}>
+                    {dayNum}
+                  </span>
+                  <div className="flex gap-0.5">
+                    {statuses.map((s, j) => (
+                      <span key={j} className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT[s]}`} />
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </Card>
 
       {/* Day detail */}
       {selectedDate && (
-        <Card className="mt-6 border-noor-gold/30">
+        <Card className="border-noor-olive/50 p-6">
           <div className="mb-4 flex items-center justify-between">
-            <h3 className="font-bold text-noor-ink-primary">
+            <h3 className="font-fraunces text-lg font-semibold text-noor-ink-primary">
               {parseLocalDate(selectedDate).toLocaleDateString('en', {
                 weekday: 'long',
                 day: 'numeric',
                 month: 'long',
               })}
             </h3>
-            <button onClick={() => setSelectedDate(null)} className="text-xs text-noor-ink-secondary hover:text-noor-ink-primary">
+            <button onClick={() => setSelectedDate(null)} className="text-xs font-medium text-noor-ink-secondary hover:text-noor-ink-primary">
               Close
             </button>
           </div>
@@ -184,7 +194,7 @@ export function PrayerCalendarPage() {
                   <select
                     value={status}
                     onChange={(e) => setStatus(selectedDate, p, e.target.value as PrayerStatus)}
-                    className="rounded-lg border border-noor-border bg-noor-background px-3 py-1.5 text-xs text-noor-ink-primary focus:border-noor-gold/60 focus:outline-none"
+                    className="rounded-xl border border-noor-border bg-noor-input px-3 py-1.5 text-xs text-noor-ink-primary focus:border-noor-olive-dark focus:outline-none"
                   >
                     {(Object.keys(STATUS_LABELS) as PrayerStatus[]).map((s) => (
                       <option key={s} value={s}>{STATUS_LABELS[s]}</option>

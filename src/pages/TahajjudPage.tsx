@@ -105,19 +105,30 @@ export function TahajjudPage() {
   if (loading) return null;
 
   return (
-    <div>
-      <PageHeader title="Tahajjud" subtitle="The night prayer — a private appointment." />
+    <div className="space-y-8">
+      <div>
+        <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-noor-ink-secondary">
+          Worship / Night Prayer
+        </p>
+        <PageHeader title="Tahajjud" subtitle="The night prayer — a private appointment." />
+      </div>
 
       {/* Night timeline */}
-      <Card className="mb-8 overflow-hidden">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <MoonStar className="h-5 w-5 text-noor-gold" />
-            <h2 className="font-bold text-noor-ink-primary">Tonight's window</h2>
+      <Card className="overflow-hidden border-noor-olive/45 bg-noor-olive-soft/55 p-6">
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <MoonStar className="h-4 w-4 text-noor-olive-dark" />
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-noor-ink-secondary">
+                Tonight&apos;s window
+              </p>
+            </div>
+            <p className="mt-2 font-fraunces text-3xl font-bold text-noor-ink-primary">
+              {formatPrayerTime(night.lastThirdTime)}
+            </p>
+            <p className="mt-0.5 text-xs text-noor-ink-secondary">Last third of the night begins</p>
           </div>
-          {night.isInsideWindow && (
-            <Badge tone="gold">Active now</Badge>
-          )}
+          {night.isInsideWindow && <Badge tone="gold">Active now</Badge>}
         </div>
         {(() => {
           const span = night.end - night.start;
@@ -135,23 +146,23 @@ export function TahajjudPage() {
             <div className="mt-4">
               {/* Track + progress bar + dots */}
               <div className="relative flex h-5 items-center px-1.5">
-                <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-noor-border">
+                <div className="relative h-2 w-full overflow-hidden rounded-full bg-noor-card">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-noor-gold-dark via-noor-gold to-noor-gold-light transition-all"
+                    className="h-full rounded-full bg-noor-olive-dark transition-all"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
                 {markers.map((m) => (
                   <div
                     key={m.label}
-                    className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-noor-gold bg-noor-background"
+                    className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-noor-olive-dark bg-noor-card"
                     style={{ left: `${m.pct}%` }}
                   />
                 ))}
                 {night.isInsideWindow && (
                   <div
                     title="Now"
-                    className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-noor-ink-primary bg-noor-gold-light shadow-[0_0_8px_rgba(212,175,55,0.85)]"
+                    className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-noor-ink-primary bg-noor-amber shadow-sm"
                     style={{ left: `${progressPct}%` }}
                   />
                 )}
@@ -162,15 +173,15 @@ export function TahajjudPage() {
                 {markers.map((m) => (
                   <div
                     key={m.label}
-                    className="rounded-lg border border-noor-border/60 bg-noor-background/40 px-3 py-2"
+                    className="rounded-xl border border-noor-border/70 bg-noor-card px-3 py-2.5"
                   >
-                    <p className="text-[11px] text-noor-ink-secondary">{m.label}</p>
-                    <p className="mt-0.5 text-xs font-semibold text-noor-gold-light">{m.formatted}</p>
+                    <p className="text-[11px] font-medium text-noor-ink-secondary">{m.label}</p>
+                    <p className="mt-0.5 font-fraunces text-sm font-semibold text-noor-ink-primary">{m.formatted}</p>
                   </div>
                 ))}
               </div>
               {night.isInsideWindow && (
-                <p className="mt-3 text-xs text-noor-ink-secondary">
+                <p className="mt-3 text-xs font-medium text-noor-ink-secondary">
                   Now is inside tonight&apos;s window ({Math.round(progressPct)}% elapsed)
                 </p>
               )}
@@ -179,110 +190,120 @@ export function TahajjudPage() {
         })()}
       </Card>
 
-      {/* Today */}
-      <SectionTitle>Today</SectionTitle>
-      <Card className="mb-8">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            variant={todayRecord?.woke_up ? 'gold' : 'outline'}
-            onClick={() => upsertRecord({ woke_up: !todayRecord?.woke_up })}
-          >
-            <Clock className="h-4 w-4" />
-            {todayRecord?.woke_up ? 'Woke up' : 'Mark woke up'}
-          </Button>
-          <Button
-            variant={todayRecord?.completed ? 'gold' : 'outline'}
-            onClick={() => upsertRecord({ completed: !todayRecord?.completed })}
-          >
-            <MoonStar className="h-4 w-4" />
-            {todayRecord?.completed ? 'Prayed Tahajjud' : 'Mark completed'}
-          </Button>
-          {todayRecord?.completed && <Badge tone="gold">Completed today</Badge>}
-        </div>
-        <div className="mt-4">
-          <textarea
-            placeholder="Personal notes (optional)…"
-            value={todayRecord?.notes ?? ''}
-            onChange={(e) => {
-              const notes = e.target.value;
-              setRecords((prev) =>
-                prev.map((r) => (r.record_date === today ? { ...r, notes } : r)),
-              );
-            }}
-            onBlur={(e) => upsertRecord({ notes: e.target.value })}
-            rows={2}
-            className="w-full rounded-xl border border-noor-border bg-noor-background px-4 py-2.5 text-sm text-noor-ink-primary placeholder:text-noor-ink-secondary/50 focus:border-noor-gold/60 focus:outline-none"
-          />
-        </div>
-      </Card>
-
-      {/* Reminder settings */}
-      <SectionTitle>Reminder preference</SectionTitle>
-      <Card className="mb-8">
-        <div className="space-y-4">
-          <label className="flex items-center justify-between">
-            <span className="text-sm font-medium text-noor-ink-primary">Enable reminder</span>
-            <button
-              onClick={() => saveReminder({ enabled: !reminder?.enabled })}
-              className={`relative h-6 w-11 rounded-full transition-colors ${reminder?.enabled ? 'bg-noor-gold' : 'bg-noor-border'}`}
-            >
-              <span
-                className={`absolute top-0.5 h-5 w-5 rounded-full bg-noor-background transition-transform ${
-                  reminder?.enabled ? 'translate-x-[22px]' : 'translate-x-0.5'
-                }`}
-              />
-            </button>
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {(['last_third', 'midnight', 'custom'] as const).map((mode) => (
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Reminder settings */}
+        <Card className="p-6">
+          <SectionTitle>Reminder preference</SectionTitle>
+          <div className="space-y-4">
+            <label className="flex cursor-pointer items-center justify-between gap-4">
+              <span className="text-sm font-medium text-noor-ink-primary">Enable reminder</span>
               <button
-                key={mode}
-                onClick={() => saveReminder({ mode })}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                  reminder?.mode === mode
-                    ? 'border-noor-gold/60 bg-noor-gold/10 text-noor-gold-light'
-                    : 'border-noor-border text-noor-ink-secondary hover:border-noor-gold/40'
+                type="button"
+                role="switch"
+                aria-checked={Boolean(reminder?.enabled)}
+                onClick={() => saveReminder({ enabled: !reminder?.enabled })}
+                className={`flex h-6 w-11 shrink-0 items-center rounded-full p-[3px] transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus:outline-none focus-visible:ring-2 focus-visible:ring-noor-olive ${
+                  reminder?.enabled ? 'bg-noor-olive-dark' : 'bg-noor-border'
                 }`}
+                aria-label="Toggle Tahajjud reminder"
               >
-                {mode === 'last_third' ? 'Last third of night' : mode === 'midnight' ? 'Midnight' : 'Custom time'}
+                <span
+                  className={`h-[18px] w-[18px] rounded-full bg-noor-card shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                    reminder?.enabled ? 'translate-x-[20px]' : 'translate-x-0'
+                  }`}
+                />
               </button>
-            ))}
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {(['last_third', 'midnight', 'custom'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  onClick={() => saveReminder({ mode })}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    reminder?.mode === mode
+                      ? 'border-noor-olive bg-noor-olive-soft text-noor-ink-primary'
+                      : 'border-noor-border bg-noor-surface text-noor-ink-secondary hover:border-noor-olive-dark'
+                  }`}
+                >
+                  {mode === 'last_third' ? 'Last third of night' : mode === 'midnight' ? 'Midnight' : 'Custom time'}
+                </button>
+              ))}
+            </div>
+            {reminder?.mode === 'custom' && (
+              <input
+                type="time"
+                value={reminder.custom_time ?? '03:00'}
+                onChange={(e) => saveReminder({ custom_time: e.target.value })}
+                className="rounded-xl border border-noor-border bg-noor-input px-4 py-2.5 text-noor-ink-primary focus:border-noor-olive-dark focus:outline-none"
+              />
+            )}
           </div>
-          {reminder?.mode === 'custom' && (
-            <input
-              type="time"
-              value={reminder.custom_time ?? '03:00'}
-              onChange={(e) => saveReminder({ custom_time: e.target.value })}
-              className="rounded-xl border border-noor-border bg-noor-background px-4 py-2.5 text-noor-ink-primary focus:border-noor-gold/60 focus:outline-none"
+        </Card>
+
+        {/* Today */}
+        <Card className="p-6">
+          <SectionTitle>Today&apos;s attendance</SectionTitle>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              variant={todayRecord?.woke_up ? 'gold' : 'outline'}
+              onClick={() => upsertRecord({ woke_up: !todayRecord?.woke_up })}
+            >
+              <Clock className="h-4 w-4" />
+              {todayRecord?.woke_up ? 'Woke up' : 'Mark woke up'}
+            </Button>
+            <Button
+              variant={todayRecord?.completed ? 'gold' : 'outline'}
+              onClick={() => upsertRecord({ completed: !todayRecord?.completed })}
+            >
+              <MoonStar className="h-4 w-4" />
+              {todayRecord?.completed ? 'Prayed Tahajjud' : 'Mark completed'}
+            </Button>
+            {todayRecord?.completed && <Badge tone="success">Completed today</Badge>}
+          </div>
+          <div className="mt-4">
+            <textarea
+              placeholder="Personal notes (optional)…"
+              value={todayRecord?.notes ?? ''}
+              onChange={(e) => {
+                const notes = e.target.value;
+                setRecords((prev) =>
+                  prev.map((r) => (r.record_date === today ? { ...r, notes } : r)),
+                );
+              }}
+              onBlur={(e) => upsertRecord({ notes: e.target.value })}
+              rows={2}
+              className="w-full rounded-xl border border-noor-border bg-noor-input px-4 py-2.5 text-sm text-noor-ink-primary placeholder:text-noor-ink-secondary/60 focus:border-noor-olive-dark focus:outline-none"
             />
-          )}
-        </div>
-      </Card>
+          </div>
+        </Card>
+      </div>
 
       {/* History */}
-      <SectionTitle>This month</SectionTitle>
-      {records.length === 0 ? (
-        <EmptyState title="No Tahajjud records yet" subtitle="Mark your first night above." />
-      ) : (
-        <div className="space-y-2">
-          {records
-            .filter((r) => r.record_date.startsWith(today.slice(0, 7)))
-            .map((r) => (
-              <Card key={r.id} className="flex items-center justify-between py-3">
-                <span className="text-sm text-noor-ink-primary">
-                  {parseLocalDate(r.record_date).toLocaleDateString('en', { day: 'numeric', month: 'long' })}
-                </span>
-                <div className="flex gap-2">
-                  {r.woke_up && <Badge tone="neutral">Woke up</Badge>}
-                  {r.completed ? <Badge tone="gold">Prayed</Badge> : <Badge tone="neutral">—</Badge>}
-                </div>
-              </Card>
-            ))}
-          <p className="pt-2 text-center text-xs text-noor-ink-secondary">
-            {completedThisMonth} nights completed this month
-          </p>
-        </div>
-      )}
+      <div>
+        <SectionTitle>This month</SectionTitle>
+        {records.length === 0 ? (
+          <EmptyState title="No Tahajjud records yet" subtitle="Mark your first night above." />
+        ) : (
+          <div className="space-y-2">
+            {records
+              .filter((r) => r.record_date.startsWith(today.slice(0, 7)))
+              .map((r) => (
+                <Card key={r.id} className="flex items-center justify-between py-3">
+                  <span className="text-sm font-medium text-noor-ink-primary">
+                    {parseLocalDate(r.record_date).toLocaleDateString('en', { day: 'numeric', month: 'long' })}
+                  </span>
+                  <div className="flex gap-2">
+                    {r.woke_up && <Badge tone="neutral">Woke up</Badge>}
+                    {r.completed ? <Badge tone="success">Prayed</Badge> : <Badge tone="neutral">—</Badge>}
+                  </div>
+                </Card>
+              ))}
+            <p className="pt-2 text-center text-xs text-noor-ink-secondary">
+              {completedThisMonth} nights completed this month
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
